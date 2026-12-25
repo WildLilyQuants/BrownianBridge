@@ -160,9 +160,44 @@ Generate(nT, t0, T(nT), z)
 The C++ implementation that I had worked on hews closely to the first formulation.  Some additional color:
 
 1. Nodes were represented as pointers from which the associated timepoint, QMC index, etc. were looked up.
-2. The array Z was pre-allocated and indexed by depth.
-3. The equivalent of `Generate` was written as an iterative procedure that reified the activation records
+2. The array Z was pre-allocated and indexed by depth.  
+3. The pseudo-code is written as if one Gaussian sample is generated at a time, but the real code
+   generated many samples of a multi-dimensional Brownian path.  So `Z` is realized as a 
+   3-dimensional array.
+4. The equivalent of `Generate` was written as an iterative procedure that reified the activation records
    of the recursion, because it needs to act as a coroutine when it ‘emits’ a Brownian motion increment.
-4. The reification did implement the recursive call for the right branch as a tail call;
+5. The reification did implement the recursive call for the right branch as a tail call;
    the current activation record gets erased.
 
+## Why do tail recursion for the right branch?
+
+The tail recursion seems like a minor optimization, but has several desirable consequences:
+
+1. That the value slots `Z(·)` cannot collide when indexed by the *depth of the call stack*
+   becomes intuitively obvious.  Each invocation of `Generate` (first formulation) only
+   manipulates `Z(n)` (the current slot) and `Z(p)` (the slot of the parent in the call stack).
+
+   The value slots will also not collide when index by the *depth in the tree*, but that
+   is a little harder to see.  
+
+   The depth of a node in the tree, of course, is always greater or equal to the depth of
+   its activation record in the call stack.
+   
+2. With `Z(·)` being indexed by the depth of the call stack, when it is viewed as an array
+   in a debugger, there will not be garbage values left over from the previous invocations
+   in the middle of the array.
+
+3. Keeping the active/live part of the `Z(·)` array compact improves cache locality.
+
+4. The proofs are simplified:
+   - A slot corresponds exactly to the frame's position on the stack.  
+   - The parent's slot always come from the frame below.  The parent,
+     and the current depth, do not need to be passed in as separate
+     arguments inside some portions of the proof.
+
+5. The code for the reifying the call stack simplifies.  
+   - The current activation record can be unconditionally removed after
+     emitting `Z(n)`. 
+   - There does not need to be a third ‘return address’ or ‘instruction pointer’
+     that needs to be recorded on the activation record, corresponding to when
+     the recursive invocation for the right branch returns.
