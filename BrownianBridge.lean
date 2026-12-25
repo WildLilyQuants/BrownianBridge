@@ -3,4 +3,5 @@ import BrownianBridge.Pathwise
 import BrownianBridge.Machine
 import BrownianBridge.MachineCorrect
 import BrownianBridge.MachineStack
+import BrownianBridge.Distribution
 import BrownianBridge.Examples

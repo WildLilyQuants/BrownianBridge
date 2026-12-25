@@ -23,11 +23,12 @@ by a person or by an AI.
 | `machine_eq_ref` | `MachineCorrect.lean` | The notes' first formulation, written as production code would run it, emits the same increments. It uses an explicit stack, the right call as a tail call, emits as coroutine yields, and a `Z` array of `plan.slots` values. |
 | `stack_length_le` | `MachineStack.lean` | During the whole run the stack never holds more than `plan.slots` frames. |
 | `Plan.slots_le_height` | `MachineCorrect.lean` | `plan.slots` is at most the tree height, and smaller for right-leaning trees. |
+| `Plan.increments_law` | `Distribution.lean` | If the times increase from 0, each node has its own QMC dimension, and the draws ξᵢ are independent N(0, 1), then the emitted increments are independent and the one over `[s, s']` is N(0, s' − s): the law of a Wiener process's increments. |
 
 The pathwise theorems need **no hypotheses**: neither sorted times nor `t < u`.
 The bookkeeping is exact algebra, so it is correct whatever numbers it is given.
-The ordering assumptions only matter for the *distribution* of the increments,
-which is not formalised here (Layer 4 below).
+The ordering assumptions only matter for the *distribution* of the increments
+(Layer 4 below), and that theorem states them as hypotheses.
 
 ## Trust boundary
 
@@ -40,13 +41,19 @@ that the theorems say what you mean. A human must review:
   The proofs are about this model, not about any C++ code.
 - **`Noise`** (`Defs.lean`): the draws enter as `root T i = √T·ξᵢ` and
   `bridge t T u i = √((T−t)(u−T)/(u−t))·ξᵢ`. The proofs hold for *any* values of
-  these functions, so they also hold for these.
+  these functions, so they also hold for these. Layer 4 is about this particular
+  noise, `stdNoise` in `Distribution.lean`.
+- **The hypotheses of `Plan.increments_law`**: the times are strictly increasing
+  from 0, the QMC dimensions are distinct, and the ξᵢ are independent with law
+  `gaussianReal 0 1`. Mathlib's definitions of these terms are trusted.
 - **The statements of the theorems in the table above.**
 
 Everything else is checked by Lean. `Examples.lean` prints `#print axioms` for
 each main theorem. Each one depends only on Lean's three standard axioms
 (`propext`, `Classical.choice`, `Quot.sound`). No `sorry`, the placeholder for an
-unproved step, appears anywhere.
+unproved step, appears anywhere. `Examples.lean` also checks that the hypotheses of
+`Plan.increments_law` can be met (on the product space with N(0, 1) coordinates), so
+the theorem is not vacuously true.
 
 ## Layers of assurance
 
@@ -61,7 +68,7 @@ Layers 1–3 are enough.
 | 1. Bounded exhaustive testing | The algorithm is correct for every tree shape up to n nodes. | A script with exact arithmetic, or CBMC | **Done** for all 6,918 shapes with up to 10 nodes (`scratch/check_shapes.py`). It checks the path, the covariance and the slot usage. It is quick to write, a fast sanity check before any proof, and later catches regressions. |
 | 2. Pathwise | For every tree, the emitted increments are the differences of the standard bridge path. | Lean 4 + Mathlib | **Done** (`Pathwise.lean`). |
 | 3. Algorithm | The slot-array implementation (the notes' first formulation) agrees with the specification, and its stack stays within its bound. | Lean model (done); Why3 or Frama-C/WP for real C code | **Done for a Lean model** (`Machine*.lean`). The C++/SIMD code itself is not verified. |
-| 4. Distribution | With sorted times and independent N(0,1) draws, the increments are independent N(0, Δt). | Lean 4 + Mathlib (probability) | Not done. Layer 2 shows each increment is a fixed linear combination of the draws, so this reduces to computing covariances. |
+| 4. Distribution | With sorted times and independent N(0,1) draws, the increments are independent N(0, Δt). | Lean 4 + Mathlib (probability) | **Done** (`Distribution.lean`). Each increment is a fixed linear combination of the draws. The proof shows the coefficient vectors are orthogonal, with squared lengths Δt, then uses Mathlib's theorem that uncorrelated jointly Gaussian variables are independent. |
 | 5. Floating point | A bound on the drift between the sum of the increments and `W(T)`. | Gappa, or a written bound | Not done. Each `Z(p) ← Z(p) − Z(n)` adds a rounding error, roughly depth × machine epsilon in total. |
 | 6. Each plan at run time | The schedule built for a particular set of dates is correct. | A small trusted checker (translation validation) | A point for discussion only, not planned. The tree is built at run time from input data, such as a trade's dates, so a checker would have to run in production on every new plan. The idea: compile the plan into a flat list of operations (read slot, write slot, coefficient, σ, emit), and certify each list with a checker of a few hundred lines. Only the checker would need trusting, not the planner. |
 
@@ -116,6 +123,7 @@ proofs.
 | `BrownianBridge/Machine.lean` | Layer 3: the first formulation as a stack machine with a slot array. |
 | `BrownianBridge/MachineCorrect.lean` | The machine agrees with `gen`, and `plan.slots ≤ plan.height`. |
 | `BrownianBridge/MachineStack.lean` | The stack bound. |
+| `BrownianBridge/Distribution.lean` | Layer 4: the increments are independent N(0, Δt). |
 | `BrownianBridge/Examples.lean` | Runs everything on ℚ and lists the axioms used. |
 | `scratch/check_shapes.py` | Layer 1: the exhaustive exact-arithmetic check over small trees. |
 

@@ -4,6 +4,7 @@ axioms each theorem depends on. Lean's evaluator cannot run on ℝ, which is why
 definitions are generic over a field.
 -/
 import BrownianBridge.MachineStack
+import BrownianBridge.Distribution
 
 namespace BrownianBridge.Examples
 
@@ -49,5 +50,17 @@ def chain : Plan ℚ ℕ :=
 #print axioms machine_eq_ref
 #print axioms stack_length_le
 #print axioms Plan.slots_le_height
+#print axioms Plan.increments_law
+
+/-! The hypotheses of `Plan.increments_law` can be met, so the theorem is not vacuous.
+On the product space `ℝ^ι` with the product of N(0, 1) measures, the coordinates are
+independent N(0, 1) draws. -/
+
+open MeasureTheory ProbabilityTheory in
+example {ι : Type} [Fintype ι] [DecidableEq ι] (plan : Plan ℝ ι)
+    (hs : (0 :: plan.times).Pairwise (· < ·)) (hd : plan.dims.Nodup) :=
+  plan.increments_law (P := Measure.pi fun _ : ι ↦ gaussianReal 0 1) (ξ := fun i x ↦ x i) hs hd
+    (fun i ↦ ⟨(measurable_pi_apply i).aemeasurable, (measurePreserving_eval _ i).map_eq⟩)
+    (iIndepFun_pi (X := fun _ x ↦ x) fun _ ↦ aemeasurable_id)
 
 end BrownianBridge.Examples
