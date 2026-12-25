@@ -34,8 +34,8 @@ theorem Inv.length_le {s : State K ι H} (h : Inv H s) : s.stack.length ≤ H :=
 
 variable [Field K]
 
-theorem step_inv (N : Noise K ι) {s s' : State K ι H} {e : Option K}
-    (hs : Inv H s) (h : step N s = some (e, s')) : Inv H s' := by
+theorem step_inv (W : Noise K ι) {s s' : State K ι H} {e : Option K}
+    (hs : Inv H s) (h : step W s = some (e, s')) : Inv H s' := by
   rcases s with ⟨Z, c, stk⟩
   obtain ⟨hf, hc⟩ := hs
   cases c with
@@ -61,25 +61,25 @@ theorem step_inv (N : Noise K ι) {s s' : State K ι H} {e : Option K}
       obtain ⟨-, rfl⟩ := h
       exact ⟨hf.2.2, hf.2.1⟩
 
-theorem stepN_inv (N : Noise K ι) (k : ℕ) :
-    ∀ s : State K ι H, Inv H s → Inv H (stepN N k s).2 := by
+theorem stepN_inv (W : Noise K ι) (k : ℕ) :
+    ∀ s : State K ι H, Inv H s → Inv H (stepN W k s).2 := by
   induction k with
   | zero => intro s hs; exact hs
   | succ k ih =>
     intro s hs
-    cases h : step N s with
+    cases h : step W s with
     | none => simp [stepN, h, hs]
-    | some res => obtain ⟨e, s'⟩ := res; simpa [stepN, h] using ih s' (step_inv N hs h)
+    | some res => obtain ⟨e, s'⟩ := res; simpa [stepN, h] using ih s' (step_inv W hs h)
 
-theorem init_inv (N : Noise K ι) (plan : Plan K ι) : Inv plan.slots (init N plan) := by
+theorem init_inv (W : Noise K ι) (plan : Plan K ι) : Inv plan.slots (init W plan) := by
   refine ⟨⟨by simp [Plan.slots], by simp [Tree.slots], trivial⟩, ?_⟩
   show 1 + plan.left.slots ≤ plan.left.slots + 1
   omega
 
 /-- **Stack bound.** At every point of the run, the machine holds at most
 `plan.slots` activation records. -/
-theorem stack_length_le (N : Noise K ι) (plan : Plan K ι) (k : ℕ) :
-    (stepN N k (init N plan)).2.stack.length ≤ plan.slots :=
-  (stepN_inv N k _ (init_inv N plan)).length_le
+theorem stack_length_le (W : Noise K ι) (plan : Plan K ι) (k : ℕ) :
+    (stepN W k (init W plan)).2.stack.length ≤ plan.slots :=
+  (stepN_inv W k _ (init_inv W plan)).length_le
 
 end BrownianBridge

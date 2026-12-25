@@ -28,33 +28,33 @@ theorem diffs_append (a : K) (xs ys : List K) :
   | cons x xs ih => simp [diffs, lastD, ih]
 
 /-- The reference lists exactly the sub-tree's times, in in-order. -/
-theorem ref_times (N : Noise K ι) (n : Tree K ι) (t wt u wu : K) :
-    (ref N n t wt u wu).map Prod.fst = n.times := by
+theorem ref_times (W : Noise K ι) (n : Tree K ι) (t wt u wu : K) :
+    (ref W n t wt u wu).map Prod.fst = n.times := by
   induction n generalizing t wt u wu with
   | nil => rfl
   | node l T i r ihl ihr => simp [ref, Tree.times, ihl, ihr]
 
 /-- The last listed point is at the sub-tree's latest time. So the value `gen`
 returns below is an increment over `[t, n.lastTime t]`. -/
-theorem ref_lastTime (N : Noise K ι) (n : Tree K ι) (t wt u wu : K) :
-    (lastD (t, wt) (ref N n t wt u wu)).1 = n.lastTime t := by
-  rw [Tree.lastTime, ← ref_times N n t wt u wu]
+theorem ref_lastTime (W : Noise K ι) (n : Tree K ι) (t wt u wu : K) :
+    (lastD (t, wt) (ref W n t wt u wu)).1 = n.lastTime t := by
+  rw [Tree.lastTime, ← ref_times W n t wt u wu]
   exact (lastD_map Prod.fst (t, wt) _).symm
 
 /-- Main invariant. If `y = W(u) - W(t)` then `gen` emits the reference increments
 (starting from `W(t)`) and returns `W(n.lastTime t) - W(t)`. -/
-theorem gen_eq_ref (N : Noise K ι) (n : Tree K ι) (t wt u wu : K) :
-    gen N n t u (wu - wt) =
-      (diffs wt ((ref N n t wt u wu).map Prod.snd),
-       lastD wt ((ref N n t wt u wu).map Prod.snd) - wt) := by
+theorem gen_eq_ref (W : Noise K ι) (n : Tree K ι) (t wt u wu : K) :
+    gen W n t u (wu - wt) =
+      (diffs wt ((ref W n t wt u wu).map Prod.snd),
+       lastD wt ((ref W n t wt u wu).map Prod.snd) - wt) := by
   induction n generalizing t wt u wu with
   | nil => simp [gen, ref, diffs, lastD]
   | node l T i r ihl ihr =>
     simp only [gen, ref]
     -- `w` is the reference value W(T) at this node.
-    generalize hw : wt + (T - t) / (u - t) * (wu - wt) + N.bridge t T u i = w
+    generalize hw : wt + (T - t) / (u - t) * (wu - wt) + W.bridge t T u i = w
     -- The algorithm's draw `z` is the bridge increment W(T) - W(t) …
-    have hz : (wu - wt) * (T - t) / (u - t) + N.bridge t T u i = w - wt := by
+    have hz : (wu - wt) * (T - t) / (u - t) + W.bridge t T u i = w - wt := by
       rw [← hw]; ring
     -- … and what it passes to the right sub-tree is W(u) - W(T).
     have hy : wu - wt - (w - wt) = wu - w := by ring
@@ -66,16 +66,16 @@ theorem gen_eq_ref (N : Noise K ι) (n : Tree K ι) (t wt u wu : K) :
 
 /-- **Layer 2.** The plan's emitted increments are the successive differences of the
 reference Brownian-bridge path, starting from `W(0) = 0`. -/
-theorem Plan.increments_eq (N : Noise K ι) (plan : Plan K ι) :
-    plan.increments N = diffs 0 ((plan.refPath N).map Prod.snd) := by
-  have h := gen_eq_ref N plan.left 0 0 plan.T (N.root plan.T plan.i)
+theorem Plan.increments_eq (W : Noise K ι) (plan : Plan K ι) :
+    plan.increments W = diffs 0 ((plan.refPath W).map Prod.snd) := by
+  have h := gen_eq_ref W plan.left 0 0 plan.T (W.root plan.T plan.i)
   rw [sub_zero] at h
   simp only [Plan.increments, Plan.refPath, h, List.map_append, diffs_append]
   simp [diffs]
 
 /-- …and the reference path visits the plan's times in in-order. -/
-theorem Plan.refPath_times (N : Noise K ι) (plan : Plan K ι) :
-    (plan.refPath N).map Prod.fst = plan.times := by
+theorem Plan.refPath_times (W : Noise K ι) (plan : Plan K ι) :
+    (plan.refPath W).map Prod.fst = plan.times := by
   simp [Plan.refPath, Plan.times, ref_times]
 
 end BrownianBridge

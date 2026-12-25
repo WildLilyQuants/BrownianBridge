@@ -15,23 +15,23 @@ def plan : Plan ℚ ℕ :=
     T := 7, i := 0 }
 
 /-- Fake draws: any values work for Layer 2, so use simple rationals. -/
-def N : Noise ℚ ℕ :=
+def W : Noise ℚ ℕ :=
   { root := fun T i => T + i
     bridge := fun t T u i => (T - t) * (u - T) / (u - t) + i / 3 }
 
 #eval plan.times                                  -- [1, 2, 3, 4, 5, 6, 7]
-#eval plan.increments N
-#eval diffs 0 ((plan.refPath N).map Prod.snd)     -- same list
+#eval plan.increments W
+#eval diffs 0 ((plan.refPath W).map Prod.snd)     -- same list
 
-example : plan.increments N = diffs 0 ((plan.refPath N).map Prod.snd) :=
-  Plan.increments_eq N plan
+example : plan.increments W = diffs 0 ((plan.refPath W).map Prod.snd) :=
+  Plan.increments_eq W plan
 
 -- The first formulation, as a machine. Here slots = height = 4.
 #eval (plan.height, plan.slots)                   -- (4, 4)
 #eval cost plan.left + 2                          -- steps to finish
-#eval (stepN N 100 (init N plan)).1               -- same list again
+#eval (stepN W 100 (init W plan)).1               -- same list again
 -- Largest number of frames on the stack over the whole run (bound: 4).
-#eval ((List.range 40).map fun k => (stepN N k (init N plan)).2.stack.length).max?
+#eval ((List.range 40).map fun k => (stepN W k (init W plan)).2.stack.length).max?
 
 open _root_.BrownianBridge.Tree in
 /-- A right-leaning plan: times 1..5, root 5, the left sub-tree a chain 1 → 2 → 3 → 4.
@@ -40,8 +40,8 @@ def chain : Plan ℚ ℕ :=
   { left := node nil 1 1 (node nil 2 2 (node nil 3 3 (node nil 4 4 nil))), T := 5, i := 0 }
 
 #eval (chain.height, chain.slots)                 -- (5, 2)
-#eval (stepN N 100 (init N chain)).1
-#eval chain.increments N                          -- same list
+#eval (stepN W 100 (init W chain)).1
+#eval chain.increments W                          -- same list
 
 #print axioms Plan.increments_eq
 #print axioms Plan.refPath_times

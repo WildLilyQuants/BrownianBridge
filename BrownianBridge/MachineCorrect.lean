@@ -20,23 +20,23 @@ theorem rd_wr_ne (Z : Fin H → K) {j k : ℕ} (hjk : k ≠ j) (x : K) :
 
 /-! ### Running steps in sequence -/
 
-theorem stepN_halted (N : Noise K ι) (s : State K ι H) (h : step N s = none) (k : ℕ) :
-    stepN N k s = ([], s) := by
+theorem stepN_halted (W : Noise K ι) (s : State K ι H) (h : step W s = none) (k : ℕ) :
+    stepN W k s = ([], s) := by
   cases k <;> simp [stepN, h]
 
-theorem stepN_add (N : Noise K ι) (a b : ℕ) (s : State K ι H) :
-    stepN N (a + b) s =
-      ((stepN N a s).1 ++ (stepN N b (stepN N a s).2).1, (stepN N b (stepN N a s).2).2) := by
+theorem stepN_add (W : Noise K ι) (a b : ℕ) (s : State K ι H) :
+    stepN W (a + b) s =
+      ((stepN W a s).1 ++ (stepN W b (stepN W a s).2).1, (stepN W b (stepN W a s).2).2) := by
   induction a generalizing s with
   | zero => simp [stepN]
   | succ a ih =>
     rw [Nat.add_right_comm]
-    cases h : step N s with
-    | none => simp [stepN, h, stepN_halted N s h]
+    cases h : step W s with
+    | none => simp [stepN, h, stepN_halted W s h]
     | some res => obtain ⟨e, s'⟩ := res; simp [stepN, h, ih]
 
-theorem stepN_one (N : Noise K ι) {s s' : State K ι H} {e : Option K}
-    (h : step N s = some (e, s')) : stepN N 1 s = (e.toList, s') := by
+theorem stepN_one (W : Noise K ι) {s s' : State K ι H} {e : Option K}
+    (h : step W s = some (e, s')) : stepN W 1 s = (e.toList, s') := by
   simp [stepN, h]
 
 /-! ### Main simulation lemma -/
@@ -45,13 +45,13 @@ theorem stepN_one (N : Noise K ι) {s s' : State K ι H} {e : Option K}
 `rest.length`) and `Z(p) = y`. It takes `cost n` steps, emits what `gen n t T(p) y`
 emits, leaves `y - (returned value)` in `Z(p)`, and does not touch the slots of the
 frames below `p`. -/
-theorem stepN_call (N : Noise K ι) (n : Tree K ι) :
+theorem stepN_call (W : Noise K ι) (n : Tree K ι) :
     ∀ (t : K) (Z : Fin H → K) (p : Frame K ι) (rest : List (Frame K ι)),
       rest.length + 1 + n.slots ≤ H →
       ∃ Z' : Fin H → K,
-        stepN N (cost n) ⟨Z, .call n t, p :: rest⟩ =
-          ((gen N n t p.T (rd Z rest.length)).1, ⟨Z', .ret, p :: rest⟩) ∧
-        rd Z' rest.length = rd Z rest.length - (gen N n t p.T (rd Z rest.length)).2 ∧
+        stepN W (cost n) ⟨Z, .call n t, p :: rest⟩ =
+          ((gen W n t p.T (rd Z rest.length)).1, ⟨Z', .ret, p :: rest⟩) ∧
+        rd Z' rest.length = rd Z rest.length - (gen W n t p.T (rd Z rest.length)).2 ∧
         ∀ j < rest.length, rd Z' j = rd Z j := by
   induction n with
   | nil =>
@@ -64,11 +64,11 @@ theorem stepN_call (N : Noise K ι) (n : Tree K ι) :
     have hd : rest.length + 1 < H := by omega
     -- The first step: draw Z(n), deduct it from Z(p), call the left sub-tree.
     set y := rd Z rest.length
-    set z := y * (T - t) / (p.T - t) + N.bridge t T p.T i
+    set z := y * (T - t) / (p.T - t) + W.bridge t T p.T i
     set Z1 := wr Z (rest.length + 1) z
     set Z2 := wr Z1 rest.length (rd Z1 rest.length - rd Z1 (rest.length + 1))
     set n' : Frame K ι := ⟨T, r⟩
-    have h1 : step N ⟨Z, .call (.node l T i r) t, p :: rest⟩ =
+    have h1 : step W ⟨Z, .call (.node l T i r) t, p :: rest⟩ =
         some (none, ⟨Z2, .call l t, n' :: p :: rest⟩) := rfl
     have hZ2d : rd Z2 (rest.length + 1) = z := by
       simp only [Z2, Z1]; rw [rd_wr_ne _ (by omega), rd_wr_self _ hd]
@@ -81,13 +81,13 @@ theorem stepN_call (N : Noise K ι) (n : Tree K ι) :
     simp only [List.length_cons] at hrun3 hZ3d hZ3
     rw [hZ2d] at hrun3 hZ3d
     -- Return to n's frame: emit Z(n), pop it, tail-call the right sub-tree.
-    have h2 : step N ⟨Z3, .ret, n' :: p :: rest⟩ =
+    have h2 : step W ⟨Z3, .ret, n' :: p :: rest⟩ =
         some (some (rd Z3 (rest.length + 1)), ⟨Z3, .call r T, p :: rest⟩) := rfl
     have hZ3p : rd Z3 rest.length = y - z := by rw [hZ3 _ (by omega), hZ2p]
     obtain ⟨Z4, hrun4, hZ4p, hZ4⟩ := ihr T Z3 p rest (by omega)
     rw [hZ3p] at hrun4 hZ4p
     refine ⟨Z4, ?_, ?_, ?_⟩
-    · simp only [cost, stepN_add, stepN_one N h1, hrun3, stepN_one N h2, hrun4, gen, hZ3d]
+    · simp only [cost, stepN_add, stepN_one W h1, hrun3, stepN_one W h2, hrun4, gen, hZ3d]
       simp [z, y, n']
     · rw [hZ4p]; simp only [gen, y, z]; ring
     · intro j hj
@@ -97,33 +97,33 @@ theorem stepN_call (N : Noise K ι) (n : Tree K ι) :
 
 /-- **First formulation.** With an array of `plan.slots` values, the machine emits
 exactly `plan.increments` (the alternate formulation), given enough steps; it then stops. -/
-theorem machine_eq_increments (N : Noise K ι) (plan : Plan K ι) (fuel : ℕ)
+theorem machine_eq_increments (W : Noise K ι) (plan : Plan K ι) (fuel : ℕ)
     (hfuel : cost plan.left + 2 ≤ fuel) :
-    (stepN N fuel (init N plan)).1 = plan.increments N := by
+    (stepN W fuel (init W plan)).1 = plan.increments W := by
   have hH : 0 < plan.slots := by simp [Plan.slots]
-  set Z0 : Fin plan.slots → K := wr (fun _ => 0) 0 (N.root plan.T plan.i)
+  set Z0 : Fin plan.slots → K := wr (fun _ => 0) 0 (W.root plan.T plan.i)
   set root : Frame K ι := ⟨plan.T, .nil⟩
-  have hinit : init N plan = ⟨Z0, .call plan.left 0, [root]⟩ := rfl
+  have hinit : init W plan = ⟨Z0, .call plan.left 0, [root]⟩ := rfl
   obtain ⟨Z', hrun, hZ', -⟩ :=
-    stepN_call N plan.left 0 Z0 root [] (by simp [Plan.slots]; omega)
-  have h0 : rd Z0 0 = N.root plan.T plan.i := rd_wr_self _ hH _
+    stepN_call W plan.left 0 Z0 root [] (by simp [Plan.slots]; omega)
+  have h0 : rd Z0 0 = W.root plan.T plan.i := rd_wr_self _ hH _
   simp only [List.length_nil] at hrun hZ'
   rw [h0] at hrun hZ'
   -- Pop the root frame (emit Z(nT)), call its empty right sub-tree, and stop.
-  have h1 : step N ⟨Z', .ret, [root]⟩ =
+  have h1 : step W ⟨Z', .ret, [root]⟩ =
       some (some (rd Z' 0), ⟨Z', .call .nil plan.T, []⟩) := rfl
-  have h2 : step N ⟨Z', .call .nil plan.T, []⟩ = some (none, ⟨Z', .ret, []⟩) := rfl
+  have h2 : step W ⟨Z', .call .nil plan.T, []⟩ = some (none, ⟨Z', .ret, []⟩) := rfl
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hfuel
   rw [show cost plan.left + 2 + k = cost plan.left + (1 + (1 + k)) by omega, hinit]
-  simp only [stepN_add, hrun, stepN_one N h1, stepN_one N h2,
-    stepN_halted N ⟨Z', .ret, []⟩ rfl, hZ', Plan.increments]
+  simp only [stepN_add, hrun, stepN_one W h1, stepN_one W h2,
+    stepN_halted W ⟨Z', .ret, []⟩ rfl, hZ', Plan.increments]
   simp [root]
 
 /-- Combined with Layer 2: the machine emits the reference Brownian-bridge increments. -/
-theorem machine_eq_ref (N : Noise K ι) (plan : Plan K ι) (fuel : ℕ)
+theorem machine_eq_ref (W : Noise K ι) (plan : Plan K ι) (fuel : ℕ)
     (hfuel : cost plan.left + 2 ≤ fuel) :
-    (stepN N fuel (init N plan)).1 = diffs 0 ((plan.refPath N).map Prod.snd) := by
-  rw [machine_eq_increments N plan fuel hfuel, Plan.increments_eq]
+    (stepN W fuel (init W plan)).1 = diffs 0 ((plan.refPath W).map Prod.snd) := by
+  rw [machine_eq_increments W plan fuel hfuel, Plan.increments_eq]
 
 /-- The machine never needs more slots than the plan's tree height. -/
 theorem Tree.slots_le_height {K ι : Type*} (n : Tree K ι) : n.slots ≤ n.height := by

@@ -89,13 +89,13 @@ variable {K : Type u} {ι : Type v} [Field K] {H : ℕ}
 /-- One step. Returns `none` when finished, otherwise the emitted value (if any)
 and the next state. A call on an empty sub-tree returns at once; that is the same
 as the pseudo-code's "if L(n) exists" checks. -/
-def step (N : Noise K ι) : State K ι H → Option (Option K × State K ι H)
+def step (W : Noise K ι) : State K ι H → Option (Option K × State K ι H)
   | ⟨Z, .call .nil _, stk⟩ => some (none, ⟨Z, .ret, stk⟩)
   | ⟨Z, .call (.node l T i r) t, p :: stk⟩ =>
     -- p's slot is stk.length; n's slot is the next one up.
     let d := stk.length + 1
     -- Z(n) ← sample with mean Z(p)·(T(n)-t)/(T(p)-t)
-    let Z := wr Z d (rd Z stk.length * (T - t) / (p.T - t) + N.bridge t T p.T i)
+    let Z := wr Z d (rd Z stk.length * (T - t) / (p.T - t) + W.bridge t T p.T i)
     -- Z(p) ← Z(p) - Z(n)
     let Z := wr Z stk.length (rd Z stk.length - rd Z d)
     -- Generate(L(n), t, n): push n's frame, which now owns slot d
@@ -107,19 +107,19 @@ def step (N : Noise K ι) : State K ι H → Option (Option K × State K ι H)
   | ⟨_, .ret, []⟩ => none
 
 /-- Run up to `k` steps, collecting the emitted values. -/
-def stepN (N : Noise K ι) : ℕ → State K ι H → List K × State K ι H
+def stepN (W : Noise K ι) : ℕ → State K ι H → List K × State K ι H
   | 0, s => ([], s)
   | k + 1, s =>
-    match step N s with
+    match step W s with
     | none => ([], s)
     | some (e, s') =>
-      let (es, s'') := stepN N k s'
+      let (es, s'') := stepN W k s'
       (e.toList ++ es, s'')
 
 /-- Initial state: slot 0 holds the root's draw `Z(nT)`, the root's frame (which has
 no right sub-tree) waits to emit it, and the machine calls `Generate(L(nT), t0, nT)`. -/
-def init (N : Noise K ι) (plan : Plan K ι) : State K ι plan.slots where
-  Z := wr (fun _ => 0) 0 (N.root plan.T plan.i)
+def init (W : Noise K ι) (plan : Plan K ι) : State K ι plan.slots where
+  Z := wr (fun _ => 0) 0 (W.root plan.T plan.i)
   ctrl := .call plan.left 0
   stack := [⟨plan.T, .nil⟩]
 
