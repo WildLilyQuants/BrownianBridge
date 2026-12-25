@@ -45,6 +45,9 @@ Assume the initial condition for the Brownian motion is 0 at time `t0 = 0`.
    - It possesses no right node `R(nT)`.
  - `Z(n)` is a variable associated with node `n`,
    which holds the current computed value of the next increment of Brownian motion.
+   - You may consider it scalar-valued (for simplicity); or
+   - Vector-valued (e.g. when generating many samples at once, or for 
+     multiple spatial dimensions)
 
 ## The algorithm in pseudo-code
 
@@ -68,7 +71,7 @@ proc Generate(n, t, p):
          with variance
            (T(n)-t) * (T(p)-T(n)) / (T(p)-t)
          and mean
-           Z(p) * (T(n)-t) / (T(p)-t)
+           ((T(n)-t) / (T(p)-t)) * Z(p)
 
   # Deduct current increment from node at right bracket
   Z(p) ← Z(p) - Z(n)
@@ -132,7 +135,7 @@ proc Generate(n, t, u, y):
        with variance
          (T(n)-t) * (u-T(n)) / (u-t)
        and mean
-         y * (T(n)-t) / (u-t)
+         ((T(n)-t) / (u-t)) * y
 
   # wL is the accumulated increment on [t, pred T(n)].
   # wL = 0 and pred T(n) = t if L(n) is nil.
