@@ -23,6 +23,7 @@ by a person or by an AI.
 | `machine_eq_ref` | `MachineCorrect.lean` | The notes' first formulation, written as production code would run it, emits the same increments. It uses an explicit stack, the right call as a tail call, emits as coroutine yields, and a `Z` array of `plan.slots` values. |
 | `stack_length_le` | `MachineStack.lean` | During the whole run the stack never holds more than `plan.slots` frames. |
 | `Plan.slots_le_height` | `MachineCorrect.lean` | `plan.slots` is at most the tree height, and smaller for right-leaning trees. |
+| `gen_map`, `Plan.increments_map` | `Pathwise.lean` | Applying a linear map to the draws applies it to the increments. For a SIMD batch, taking one lane is such a map, so each lane of a batched run is exactly the scalar run on that lane's draws. |
 | `Plan.increments_law` | `Distribution.lean` | If the times increase from 0, each node has its own QMC dimension, and the draws ξᵢ are independent N(0, 1), then the emitted increments are independent and the one over `[s, s']` is N(0, s' − s): the law of a Wiener process's increments. |
 
 The pathwise theorems need **no hypotheses**: neither sorted times nor `t < u`.
@@ -74,9 +75,19 @@ Layers 1–3 are enough.
 
 ## How the algorithm is formalised
 
-- **Generic number type.** Every definition works over any field `K`. The proofs
-  are over ℝ in effect, but Lean cannot run code on ℝ, so `Examples.lean` runs
-  all three constructions on ℚ and checks they agree.
+- **Scalars and values.** Every definition works over any field `K` of scalars,
+  used for the times and for the coefficients computed from them. The values of the
+  path, its increments and the `Z` slots live in a vector space `V` over `K`. The
+  algorithm only adds and subtracts values and scales them by scalars, so that is
+  all it needs.
+  - `V = K` is a single path.
+  - `V = Fin 8 → K` is a SIMD batch of 8 paths. Every operation acts lane by lane.
+  - In Layer 4, `V` is the space of coefficient vectors of the draws, so running
+    the algorithm computes each increment as a linear combination of the draws.
+
+  The proofs are over ℝ in effect, but Lean cannot run code on ℝ, so
+  `Examples.lean` runs all three constructions on ℚ and checks they agree, both
+  for single paths and for a batch of two.
 - **The tree.** `Tree` is either empty or a node with a left sub-tree, a time
   `T`, a QMC dimension index `i` and a right sub-tree. A `Plan` is the root with
   its left sub-tree only, so a root with a right child cannot even be written.
@@ -88,7 +99,7 @@ Layers 1–3 are enough.
     below it. So the parent `p` of a running call is always the top frame, and a
     popped frame's slot is reused by the right child's tail call. Live values are
     always in slots `0 .. len−1`, with no leftover values in between.
-  - `Z` has type `Fin plan.slots → K`, an array of exactly `plan.slots` values.
+  - `Z` has type `Fin plan.slots → V`, an array of exactly `plan.slots` values.
     The correctness proof uses that size, so it also proves that this much
     storage is enough.
 - **Division by zero.** In Lean `x / 0 = 0`. This is harmless here: both sides of
@@ -124,7 +135,7 @@ proofs.
 | `BrownianBridge/MachineCorrect.lean` | The machine agrees with `gen`, and `plan.slots ≤ plan.height`. |
 | `BrownianBridge/MachineStack.lean` | The stack bound. |
 | `BrownianBridge/Distribution.lean` | Layer 4: the increments are independent N(0, Δt). |
-| `BrownianBridge/Examples.lean` | Runs everything on ℚ and lists the axioms used. |
+| `BrownianBridge/Examples.lean` | Runs everything on ℚ, including a batch of two paths, and lists the axioms used. |
 | `scratch/check_shapes.py` | Layer 1: the exhaustive exact-arithmetic check over small trees. |
 
 ## Open points in the write-up

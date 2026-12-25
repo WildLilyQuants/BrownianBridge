@@ -2,7 +2,8 @@
 The first formulation in notes/InitialProposal.md, written the way production code
 would run it:
  ① a frame records what a node pointer would give access to: `T(n)` and `R(n)`;
- ② `Z` is a pre-allocated array of `H` slots. A frame's slot is its position on the
+ ② `Z` is a pre-allocated array of `H` slots, each holding a value in `V` (one
+   number, or one per path of a SIMD batch). A frame's slot is its position on the
    stack (the number of frames below it), so the parent `p` of a call is always the
    top frame, and a popped frame's slot is reused by the next call;
  ③ the recursion is a small-step machine with an explicit stack of activation
@@ -13,7 +14,7 @@ import BrownianBridge.Defs
 
 namespace BrownianBridge
 
-universe u v
+universe u v w
 
 /-- Height of a sub-tree: the number of nodes on its longest root-to-leaf path. -/
 def Tree.height {K : Type u} {ι : Type v} : Tree K ι → ℕ
@@ -36,13 +37,13 @@ def Plan.slots {K : Type u} {ι : Type v} (plan : Plan K ι) : ℕ := plan.left.
 /-! ### Slots: an array of `H` values -/
 
 section Slots
-variable {K : Type u} [Zero K] {H : ℕ}
+variable {V : Type w} [Zero V] {H : ℕ}
 
 /-- Read slot `j`. Out of range reads give 0; the proofs show they never happen. -/
-def rd (Z : Fin H → K) (j : ℕ) : K := if h : j < H then Z ⟨j, h⟩ else 0
+def rd (Z : Fin H → V) (j : ℕ) : V := if h : j < H then Z ⟨j, h⟩ else 0
 
 /-- Write slot `j`. Out of range writes do nothing; the proofs show they never happen. -/
-def wr (Z : Fin H → K) (j : ℕ) (x : K) : Fin H → K := fun k => if k.val = j then x else Z k
+def wr (Z : Fin H → V) (j : ℕ) (x : V) : Fin H → V := fun k => if k.val = j then x else Z k
 
 end Slots
 
@@ -79,23 +80,23 @@ inductive Ctrl (K : Type u) (ι : Type v) where
   | call (n : Tree K ι) (t : K)
   | ret
 
-structure State (K : Type u) (ι : Type v) (H : ℕ) where
-  Z : Fin H → K
+structure State (K : Type u) (V : Type w) (ι : Type v) (H : ℕ) where
+  Z : Fin H → V
   ctrl : Ctrl K ι
   stack : List (Frame K ι)   -- top first
 
-variable {K : Type u} {ι : Type v} [Field K] {H : ℕ}
+variable {K : Type u} {V : Type w} {ι : Type v} [Field K] [AddCommGroup V] [Module K V] {H : ℕ}
 
 /-- One step. Returns `none` when finished, otherwise the emitted value (if any)
 and the next state. A call on an empty sub-tree returns at once; that is the same
 as the pseudo-code's "if L(n) exists" checks. -/
-def step (W : Noise K ι) : State K ι H → Option (Option K × State K ι H)
+def step (W : Noise K V ι) : State K V ι H → Option (Option V × State K V ι H)
   | ⟨Z, .call .nil _, stk⟩ => some (none, ⟨Z, .ret, stk⟩)
   | ⟨Z, .call (.node l T i r) t, p :: stk⟩ =>
     -- p's slot is stk.length; n's slot is the next one up.
     let d := stk.length + 1
     -- Z(n) ← sample with mean Z(p)·(T(n)-t)/(T(p)-t)
-    let Z := wr Z d (rd Z stk.length * (T - t) / (p.T - t) + W.bridge t T p.T i)
+    let Z := wr Z d (((T - t) / (p.T - t)) • rd Z stk.length + W.bridge t T p.T i)
     -- Z(p) ← Z(p) - Z(n)
     let Z := wr Z stk.length (rd Z stk.length - rd Z d)
     -- Generate(L(n), t, n): push n's frame, which now owns slot d
@@ -107,7 +108,7 @@ def step (W : Noise K ι) : State K ι H → Option (Option K × State K ι H)
   | ⟨_, .ret, []⟩ => none
 
 /-- Run up to `k` steps, collecting the emitted values. -/
-def stepN (W : Noise K ι) : ℕ → State K ι H → List K × State K ι H
+def stepN (W : Noise K V ι) : ℕ → State K V ι H → List V × State K V ι H
   | 0, s => ([], s)
   | k + 1, s =>
     match step W s with
@@ -118,7 +119,7 @@ def stepN (W : Noise K ι) : ℕ → State K ι H → List K × State K ι H
 
 /-- Initial state: slot 0 holds the root's draw `Z(nT)`, the root's frame (which has
 no right sub-tree) waits to emit it, and the machine calls `Generate(L(nT), t0, nT)`. -/
-def init (W : Noise K ι) (plan : Plan K ι) : State K ι plan.slots where
+def init (W : Noise K V ι) (plan : Plan K ι) : State K V ι plan.slots where
   Z := wr (fun _ => 0) 0 (W.root plan.T plan.i)
   ctrl := .call plan.left 0
   stack := [⟨plan.T, .nil⟩]

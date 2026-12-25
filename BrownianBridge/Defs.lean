@@ -1,15 +1,22 @@
 /-
 Definitions for the incremental Brownian-bridge algorithm (notes/InitialProposal.md).
 
-Everything is generic over a field `K` (ℝ in practice, ℚ for `#eval` tests) and an
-index type `ι` for QMC dimensions. The Gaussian draws are abstracted as a `Noise`:
-Layer 2 (pathwise correctness) holds whatever values the draws take.
+Everything is generic over three types:
+* `K`, a field of scalars: the times and the coefficients computed from them
+  (ℝ in practice, ℚ for `#eval` tests);
+* `V`, a vector space over `K` for the values of the path and its increments. It is
+  `K` itself for a single path, `Fin 8 → K` for a SIMD batch of 8 paths, and in
+  Layer 4 the space of coefficient vectors of the draws. The algorithm only adds
+  and subtracts values and scales them by elements of `K`, so this is all it needs;
+* `ι`, the index type of the QMC dimensions.
+The Gaussian draws are abstracted as a `Noise`: Layer 2 (pathwise correctness)
+holds whatever values the draws take.
 -/
 import Mathlib
 
 namespace BrownianBridge
 
-universe u v
+universe u v w
 
 /-- A sub-tree of a Brownian-bridge plan. Each node has a time `T` and the index `i`
 of the QMC dimension that drives it. In-order traversal is meant to give increasing
@@ -25,15 +32,42 @@ structure Plan (K : Type u) (ι : Type v) where
   T : K
   i : ι
 
-/-- The random part of each draw.
-`root T i` is `√T · ξᵢ`; `bridge t T u i` is `√((T-t)(u-T)/(u-t)) · ξᵢ`.
-Variables of this type are named `W`: they drive the Wiener process, whose values
-the comments write as `W(t)`. -/
-structure Noise (K : Type u) (ι : Type v) where
-  root : K → ι → K
-  bridge : K → K → K → ι → K
+/-- The random part of each draw, a value in `V`.
 
-variable {K : Type u} {ι : Type v} [Field K]
+Variables of this type are named `W`: they drive the Wiener process, whose values
+the comments write as `W(t)`.
+
+`i` is an arbitrary index that represents the "dimension index" of the random
+draw.  Below, `ξᵢ` stands for the random draw for index `i`.
+
+`root T i` represents the draw for the terminal value.  If `ξᵢ` is a Gaussian
+random variable, this draw is `√T · ξᵢ`.
+
+`bridge t T u i` represents the draw of an increment to time T, from time t,
+holding the endpoints at time t and time u conditionally fixed.  If `ξᵢ` is a
+Gaussian random variable, this draw is `√((T-t)(u-T)/(u-t)) · ξᵢ`.
+
+In Layers 2 and 3, the vector space `V` is treated entirely abstractly as a linear
+space.  The algorithm and proofs only ever deal with linear combinations of elements
+of `V`.  In particular, no square roots are taken (which obviously does not work
+for arbitrary fields `K`); the notation above is only for exposition.  The square
+roots are only required to derive distributional properties when `V` represents
+random variables.
+
+And since `V` is abstract, the only way the algorithm can conjure up non-trivial
+instances of `V` is to get them from an instance of `Noise`.
+
+The proofs for Layer 2 work by comparing the algorithm's output to be exactly equal,
+as abstract vectors, to what the standard recursive Brownian-Bridge construction
+(`ref` below) would output.  On the other hand, Layer 4 substitutes `V` to be a
+space of random variables, so that the distributional properties of the output
+of the algorithm are verified directly, with probability theory.
+-/
+structure Noise (K : Type u) (V : Type w) (ι : Type v) where
+  root : K → ι → V
+  bridge : K → K → K → ι → V
+
+variable {K : Type u} {V : Type w} {ι : Type v} [Field K] [AddCommGroup V] [Module K V]
 
 /-- Times of the sub-tree in in-order. -/
 def Tree.times : Tree K ι → List K
@@ -51,8 +85,9 @@ def Tree.lastTime (n : Tree K ι) (t : K) : K := lastD t n.times
 
 def Plan.times (plan : Plan K ι) : List K := plan.left.times ++ [plan.T]
 
-/-- Successive differences, starting from `a`: `diffs a [x₁, x₂, …] = [x₁ - a, x₂ - x₁, …]`. -/
-def diffs : K → List K → List K
+/-- Successive differences, starting from `a`: `diffs a [x₁, x₂, …] = [x₁ - a, x₂ - x₁, …]`.
+Used both for values (in `V`) and for time steps (in `K`). -/
+def diffs {α : Type*} [Sub α] : α → List α → List α
   | _, [] => []
   | a, x :: xs => (x - a) :: diffs x xs
 
@@ -61,14 +96,14 @@ def diffs : K → List K → List K
 /-- `ref W n t wt u wu` lists `(time, W(time))` for the nodes of `n` in in-order, given
 the bridge end-points `W(t) = wt` and `W(u) = wu`. Each node interpolates linearly
 between its brackets and adds its own noise. -/
-def ref (W : Noise K ι) : Tree K ι → K → K → K → K → List (K × K)
+def ref (W : Noise K V ι) : Tree K ι → K → V → K → V → List (K × V)
   | .nil, _, _, _, _ => []
   | .node l T i r, t, wt, u, wu =>
-    let w := wt + (T - t) / (u - t) * (wu - wt) + W.bridge t T u i
+    let w := wt + ((T - t) / (u - t)) • (wu - wt) + W.bridge t T u i
     ref W l t wt T w ++ (T, w) :: ref W r T w u wu
 
 /-- The reference path at all plan times, starting from `W(0) = 0`. -/
-def Plan.refPath (W : Noise K ι) (plan : Plan K ι) : List (K × K) :=
+def Plan.refPath (W : Noise K V ι) (plan : Plan K ι) : List (K × V) :=
   let w := W.root plan.T plan.i
   ref W plan.left 0 0 plan.T w ++ [(plan.T, w)]
 
@@ -77,17 +112,17 @@ def Plan.refPath (W : Noise K ι) (plan : Plan K ι) : List (K × K) :=
 /-- `gen W n t u y` returns the emitted increments for the nodes of `n` (in order),
 together with the accumulated increment over `[t, n.lastTime t]`.
 `y` is the bridge increment over `[t, u]`. -/
-def gen (W : Noise K ι) : Tree K ι → K → K → K → List K × K
+def gen (W : Noise K V ι) : Tree K ι → K → K → V → List V × V
   | .nil, _, _, _ => ([], 0)
   | .node l T i r, t, u, y =>
-    let z := y * (T - t) / (u - t) + W.bridge t T u i
+    let z := ((T - t) / (u - t)) • y + W.bridge t T u i
     let L := gen W l t T z
     let R := gen W r T u (y - z)
     (L.1 ++ (z - L.2) :: R.1, z + R.2)
 
 /-- All emitted increments for a plan. The root is handled outside `gen`: its draw has
 variance `T(nT)` and mean 0, and it has no right sub-tree. -/
-def Plan.increments (W : Noise K ι) (plan : Plan K ι) : List K :=
+def Plan.increments (W : Noise K V ι) (plan : Plan K ι) : List V :=
   let z := W.root plan.T plan.i
   let L := gen W plan.left 0 plan.T z
   L.1 ++ [z - L.2]

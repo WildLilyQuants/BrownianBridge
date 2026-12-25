@@ -11,9 +11,11 @@ of a Wiener process at the plan's times.
 The proof has two halves.
 
 * **Algebra.** Each increment is a fixed linear combination `c ⬝ᵥ ξ` of the draws.
-  `genC` computes the coefficient vectors `c` by running `gen` on vectors instead
-  of numbers (`gen_stdNoise`). `genC_spec` shows that the vectors are orthogonal,
-  and that the squared length of each one is the length of its time step.
+  Running `gen` with values in the space `Vec ι` of coefficient vectors, and the
+  noise `vecNoise` (the draw `ξᵢ` is the unit vector `Vec.unit i`), computes these
+  coefficient vectors `c` (`Plan.increments_stdNoise`). `genVecs_spec` shows that
+  they are orthogonal, and that the squared length of each one is the length of its
+  time step.
 * **Probability.** Mathlib knows that linear combinations of independent Gaussians
   are jointly Gaussian, and that jointly Gaussian variables that are uncorrelated
   are independent. The covariance of `c ⬝ᵥ ξ` and `c' ⬝ᵥ ξ` is `c ⬝ᵥ c'`, so the
@@ -40,7 +42,7 @@ abbrev Vec (ι : Type*) := ι → ℝ
 /-! ### The noise used in practice, and the QMC dimensions of a plan -/
 
 /-- The draws used in practice, given the value `x i` of each N(0, 1) variable `ξᵢ`. -/
-noncomputable def stdNoise (x : Vec ι) : Noise ℝ ι where
+noncomputable def stdNoise (x : Vec ι) : Noise ℝ ℝ ι where
   root T i := √T * x i
   bridge t T u i := √((T - t) * (u - T) / (u - t)) * x i
 
@@ -75,50 +77,42 @@ variable [Fintype ι]
 @[simp] theorem Vec.dotProduct_unit (i : ι) (x : Vec ι) : x ⬝ᵥ Vec.unit i = x i := by
   simp [Vec.unit]
 
-/-- `gen` run on coefficient vectors. If `y` is the vector of coefficients of the
-draws in the incoming increment, then `genC` gives the coefficient vectors of the
-emitted increments and of the returned accumulated increment. The draw `ξᵢ` alone
-has the coefficient vector `Vec.unit i`. -/
-noncomputable def genC : Tree ℝ ι → ℝ → ℝ → Vec ι → List (Vec ι) × Vec ι
-  | .nil, _, _, _ => ([], 0)
-  | .node l T i r, t, u, y =>
-    let z := ((T - t) / (u - t)) • y + √((T - t) * (u - T) / (u - t)) • Vec.unit i
-    let L := genC l t T z
-    let R := genC r T u (y - z)
-    (L.1 ++ (z - L.2) :: R.1, z + R.2)
+/-- The draws as coefficient vectors: the draw `ξᵢ` alone is `Vec.unit i`, so the
+root's draw `√T · ξᵢ` is `√T • Vec.unit i`, and similarly for the bridge draws. Run
+with this noise, `gen` computes the coefficient vectors of the increments instead
+of their values. -/
+noncomputable def vecNoise : Noise ℝ (Vec ι) ι where
+  root T i := √T • Vec.unit i
+  bridge t T u i := √((T - t) * (u - T) / (u - t)) • Vec.unit i
 
 /-- The coefficient vectors of a plan's increments. -/
-noncomputable def Plan.coeffs (plan : Plan ℝ ι) : List (Vec ι) :=
-  let z := √plan.T • Vec.unit plan.i
-  let L := genC plan.left 0 plan.T z
-  L.1 ++ [z - L.2]
+noncomputable def Plan.coeffs (plan : Plan ℝ ι) : List (Vec ι) := plan.increments vecNoise
 
-/-- `genC` is right: with the draws `x`, a coefficient vector `c` stands for the
-number `c ⬝ᵥ x`. -/
-theorem gen_stdNoise (x : Vec ι) (n : Tree ℝ ι) (t u : ℝ) (c : Vec ι) :
-    gen (stdNoise x) n t u (c ⬝ᵥ x) =
-      ((genC n t u c).1.map (· ⬝ᵥ x), (genC n t u c).2 ⬝ᵥ x) := by
-  induction n generalizing t u c with
-  | nil => simp [gen, genC]
-  | node l T i r ihl ihr =>
-    simp only [gen, genC]
-    generalize hz : ((T - t) / (u - t)) • c + √((T - t) * (u - T) / (u - t)) • Vec.unit i = z
-    have hzx : c ⬝ᵥ x * (T - t) / (u - t) + (stdNoise x).bridge t T u i = z ⬝ᵥ x := by
-      rw [← hz]; simp [stdNoise, add_dotProduct, smul_dotProduct]; ring
-    rw [hzx, ← sub_dotProduct, ihl, ihr]
-    simp [add_dotProduct, sub_dotProduct]
+/-- Dot product with the draws `x`, as a linear map: it turns a coefficient vector
+into the number it stands for. -/
+def Vec.dotWith (x : Vec ι) : Vec ι →ₗ[ℝ] ℝ where
+  toFun c := c ⬝ᵥ x
+  map_add' a b := add_dotProduct a b x
+  map_smul' r c := by simp [smul_dotProduct]
 
+/-- The noise used in practice is the coefficient-vector noise, dotted with the
+draws. -/
+theorem stdNoise_eq_map (x : Vec ι) : stdNoise x = vecNoise.map (Vec.dotWith x) := by
+  simp [stdNoise, vecNoise, Noise.map, Vec.dotWith]
+
+/-- With the draws `x`, the plan's increments are the dot products of its coefficient
+vectors with `x`. This follows from `Plan.increments_map` in Pathwise.lean: `gen`
+commutes with linear maps. -/
 theorem Plan.increments_stdNoise (x : Vec ι) (plan : Plan ℝ ι) :
     plan.increments (stdNoise x) = plan.coeffs.map (· ⬝ᵥ x) := by
-  have h : (stdNoise x).root plan.T plan.i = (√plan.T • Vec.unit plan.i) ⬝ᵥ x := by
-    simp [stdNoise, smul_dotProduct]
-  simp only [Plan.increments, Plan.coeffs, h, gen_stdNoise]
-  simp [sub_dotProduct]
+  rw [stdNoise_eq_map, Plan.increments_map]
+  rfl
 
 /-- The coefficient vectors of the increments emitted for the sub-tree `n`, followed
-by that of the remainder `W(u) - W(n.lastTime t)`. -/
+by that of the remainder `W(u) - W(n.lastTime t)`, given the incoming increment's
+coefficient vector `y`. -/
 noncomputable def genVecs (n : Tree ℝ ι) (t u : ℝ) (y : Vec ι) : List (Vec ι) :=
-  (genC n t u y).1 ++ [y - (genC n t u y).2]
+  (gen vecNoise n t u y).1 ++ [y - (gen vecNoise n t u y).2]
 
 /-- Main algebraic invariant, about the vectors `genVecs n t u y`. Suppose the
 times are increasing from `t` to `u`, the sub-tree's dimensions are distinct, and
@@ -128,7 +122,7 @@ dimensions. Then
 2. the vectors are orthogonal, so the increments are uncorrelated, and
 3. every vector lies in the span of `y` and the sub-tree's dimensions. This is
    stated as: any `w` orthogonal to all of those is orthogonal to every vector. -/
-theorem genC_spec (n : Tree ℝ ι) (t u : ℝ) (y : Vec ι)
+theorem genVecs_spec (n : Tree ℝ ι) (t u : ℝ) (y : Vec ι)
     (hs : (t :: (n.times ++ [u])).Pairwise (· < ·)) (hd : n.dims.Nodup)
     (hy : y ⬝ᵥ y = u - t) (hyd : ∀ i ∈ n.dims, y i = 0) :
     (genVecs n t u y).map (fun v ↦ v ⬝ᵥ v) = diffs t (n.times ++ [u]) ∧
@@ -137,7 +131,7 @@ theorem genC_spec (n : Tree ℝ ι) (t u : ℝ) (y : Vec ι)
         ∀ v ∈ genVecs n t u y, w ⬝ᵥ v = 0 := by
   induction n generalizing t u y with
   | nil =>
-    simp_all [genVecs, genC, Tree.times, diffs]
+    simp_all [genVecs, gen, Tree.times, diffs]
   | node l T i r ihl ihr =>
     -- Facts about the times and dimensions.
     have hsl : (t :: (l.times ++ [T])).Pairwise (· < ·) :=
@@ -155,7 +149,9 @@ theorem genC_spec (n : Tree ℝ ι) (t u : ℝ) (y : Vec ι)
     have hyi : y i = 0 := hyd i (by simp [Tree.dims])
     -- The node's draw `z`, the increment over `[t, T]`, has coefficient vector
     -- `a • y + σ • e`.
-    simp only [genVecs, genC] at *
+    simp only [genVecs, gen] at *
+    rw [show (vecNoise : Noise ℝ (Vec ι) ι).bridge t T u i =
+      √((T - t) * (u - T) / (u - t)) • Vec.unit i from rfl]
     generalize ha : (T - t) / (u - t) = a
     generalize hσ : √((T - t) * (u - T) / (u - t)) = σ
     generalize he : Vec.unit i = e
@@ -187,8 +183,8 @@ theorem genC_spec (n : Tree ℝ ι) (t u : ℝ) (y : Vec ι)
     -- The induction hypotheses for the two sub-trees.
     obtain ⟨hl1, hl2, hl3⟩ := ihl t T z hsl hdl hzz hzl
     obtain ⟨hr1, hr2, hr3⟩ := ihr T u (y - z) hsr hdr hyzyz hyzr
-    generalize genC l t T z = L at *
-    generalize genC r T u (y - z) = R at *
+    generalize gen vecNoise l t T z = L at *
+    generalize gen vecNoise r T u (y - z) = R at *
     -- The node's vectors are the left sub-tree's followed by the right sub-tree's.
     rw [show (L.1 ++ (z - L.2) :: R.1) ++ [y - (z + R.2)] =
         (L.1 ++ [z - L.2]) ++ (R.1 ++ [y - z - R.2]) by simp [sub_add_eq_sub_sub]]
@@ -230,7 +226,7 @@ theorem Plan.coeffs_spec (plan : Plan ℝ ι)
   have hT : 0 < plan.T := List.rel_of_pairwise_cons hs (by simp [Plan.times])
   simp only [Plan.dims, List.nodup_append, List.nodup_cons] at hd
   obtain ⟨hdl, -, hi⟩ := hd
-  obtain ⟨h1, h2, -⟩ := genC_spec plan.left 0 plan.T (√plan.T • Vec.unit plan.i) hs hdl
+  obtain ⟨h1, h2, -⟩ := genVecs_spec plan.left 0 plan.T (√plan.T • Vec.unit plan.i) hs hdl
     (by simp [Real.mul_self_sqrt hT.le])
     (fun j hj ↦ by simp [hi j hj plan.i List.mem_cons_self])
   exact ⟨h1, h2⟩

@@ -15,8 +15,9 @@ def plan : Plan ℚ ℕ :=
               (node nil 5 5 (node nil 6 6 nil))
     T := 7, i := 0 }
 
-/-- Fake draws: any values work for Layer 2, so use simple rationals. -/
-def W : Noise ℚ ℕ :=
+/-- Fake draws: any values work for Layer 2, so use simple rationals. Here each
+value is a single number (`V = ℚ`). -/
+def W : Noise ℚ ℚ ℕ :=
   { root := fun T i => T + i
     bridge := fun t T u i => (T - t) * (u - T) / (u - t) + i / 3 }
 
@@ -44,12 +45,26 @@ def chain : Plan ℚ ℕ :=
 #eval (stepN W 100 (init W chain)).1
 #eval chain.increments W                          -- same list
 
+/-! A SIMD batch of two paths: each value is a pair of numbers, one per lane
+(`V = Fin 2 → ℚ`). Lane 0 gets the draws of `W`, lane 1 its draws doubled. -/
+
+/-- The batched draws. -/
+def W2 : Noise ℚ (Fin 2 → ℚ) ℕ :=
+  { root := fun T i => ![W.root T i, 2 * W.root T i]
+    bridge := fun t T u i => ![W.bridge t T u i, 2 * W.bridge t T u i] }
+
+/-- Show each emitted value of the batch as a pair (lane 0, lane 1). -/
+def lanes (vs : List (Fin 2 → ℚ)) : List (ℚ × ℚ) := vs.map fun v => (v 0, v 1)
+
+#eval lanes (stepN W2 100 (init W2 plan)).1       -- lane 0 is the list above, lane 1 doubles it
+
 #print axioms Plan.increments_eq
 #print axioms Plan.refPath_times
 #print axioms ref_lastTime
 #print axioms machine_eq_ref
 #print axioms stack_length_le
 #print axioms Plan.slots_le_height
+#print axioms Plan.increments_map
 #print axioms Plan.increments_law
 
 /-! The hypotheses of `Plan.increments_law` can be met, so the theorem is not vacuous.

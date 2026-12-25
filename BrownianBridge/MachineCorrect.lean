@@ -7,24 +7,24 @@ import BrownianBridge.Pathwise
 
 namespace BrownianBridge
 
-variable {K : Type*} {ι : Type*} [Field K] {H : ℕ}
+variable {K : Type*} {V : Type*} {ι : Type*} [Field K] [AddCommGroup V] [Module K V] {H : ℕ}
 
 /-! ### Slot lemmas -/
 
-theorem rd_wr_self (Z : Fin H → K) {j : ℕ} (hj : j < H) (x : K) : rd (wr Z j x) j = x := by
+theorem rd_wr_self (Z : Fin H → V) {j : ℕ} (hj : j < H) (x : V) : rd (wr Z j x) j = x := by
   simp [rd, wr, hj]
 
-theorem rd_wr_ne (Z : Fin H → K) {j k : ℕ} (hjk : k ≠ j) (x : K) :
+theorem rd_wr_ne (Z : Fin H → V) {j k : ℕ} (hjk : k ≠ j) (x : V) :
     rd (wr Z j x) k = rd Z k := by
   unfold rd wr; split <;> simp_all
 
 /-! ### Running steps in sequence -/
 
-theorem stepN_halted (W : Noise K ι) (s : State K ι H) (h : step W s = none) (k : ℕ) :
+theorem stepN_halted (W : Noise K V ι) (s : State K V ι H) (h : step W s = none) (k : ℕ) :
     stepN W k s = ([], s) := by
   cases k <;> simp [stepN, h]
 
-theorem stepN_add (W : Noise K ι) (a b : ℕ) (s : State K ι H) :
+theorem stepN_add (W : Noise K V ι) (a b : ℕ) (s : State K V ι H) :
     stepN W (a + b) s =
       ((stepN W a s).1 ++ (stepN W b (stepN W a s).2).1, (stepN W b (stepN W a s).2).2) := by
   induction a generalizing s with
@@ -35,7 +35,7 @@ theorem stepN_add (W : Noise K ι) (a b : ℕ) (s : State K ι H) :
     | none => simp [stepN, h, stepN_halted W s h]
     | some res => obtain ⟨e, s'⟩ := res; simp [stepN, h, ih]
 
-theorem stepN_one (W : Noise K ι) {s s' : State K ι H} {e : Option K}
+theorem stepN_one (W : Noise K V ι) {s s' : State K V ι H} {e : Option V}
     (h : step W s = some (e, s')) : stepN W 1 s = (e.toList, s') := by
   simp [stepN, h]
 
@@ -45,10 +45,10 @@ theorem stepN_one (W : Noise K ι) {s s' : State K ι H} {e : Option K}
 `rest.length`) and `Z(p) = y`. It takes `cost n` steps, emits what `gen n t T(p) y`
 emits, leaves `y - (returned value)` in `Z(p)`, and does not touch the slots of the
 frames below `p`. -/
-theorem stepN_call (W : Noise K ι) (n : Tree K ι) :
-    ∀ (t : K) (Z : Fin H → K) (p : Frame K ι) (rest : List (Frame K ι)),
+theorem stepN_call (W : Noise K V ι) (n : Tree K ι) :
+    ∀ (t : K) (Z : Fin H → V) (p : Frame K ι) (rest : List (Frame K ι)),
       rest.length + 1 + n.slots ≤ H →
-      ∃ Z' : Fin H → K,
+      ∃ Z' : Fin H → V,
         stepN W (cost n) ⟨Z, .call n t, p :: rest⟩ =
           ((gen W n t p.T (rd Z rest.length)).1, ⟨Z', .ret, p :: rest⟩) ∧
         rd Z' rest.length = rd Z rest.length - (gen W n t p.T (rd Z rest.length)).2 ∧
@@ -64,7 +64,7 @@ theorem stepN_call (W : Noise K ι) (n : Tree K ι) :
     have hd : rest.length + 1 < H := by omega
     -- The first step: draw Z(n), deduct it from Z(p), call the left sub-tree.
     set y := rd Z rest.length
-    set z := y * (T - t) / (p.T - t) + W.bridge t T p.T i
+    set z := ((T - t) / (p.T - t)) • y + W.bridge t T p.T i
     set Z1 := wr Z (rest.length + 1) z
     set Z2 := wr Z1 rest.length (rd Z1 rest.length - rd Z1 (rest.length + 1))
     set n' : Frame K ι := ⟨T, r⟩
@@ -89,7 +89,7 @@ theorem stepN_call (W : Noise K ι) (n : Tree K ι) :
     refine ⟨Z4, ?_, ?_, ?_⟩
     · simp only [cost, stepN_add, stepN_one W h1, hrun3, stepN_one W h2, hrun4, gen, hZ3d]
       simp [z, y, n']
-    · rw [hZ4p]; simp only [gen, y, z]; ring
+    · rw [hZ4p]; simp only [gen, y, z]; abel
     · intro j hj
       rw [hZ4 j hj, hZ3 j (by omega), hZ2 j hj]
 
@@ -97,11 +97,11 @@ theorem stepN_call (W : Noise K ι) (n : Tree K ι) :
 
 /-- **First formulation.** With an array of `plan.slots` values, the machine emits
 exactly `plan.increments` (the alternate formulation), given enough steps; it then stops. -/
-theorem machine_eq_increments (W : Noise K ι) (plan : Plan K ι) (fuel : ℕ)
+theorem machine_eq_increments (W : Noise K V ι) (plan : Plan K ι) (fuel : ℕ)
     (hfuel : cost plan.left + 2 ≤ fuel) :
     (stepN W fuel (init W plan)).1 = plan.increments W := by
   have hH : 0 < plan.slots := by simp [Plan.slots]
-  set Z0 : Fin plan.slots → K := wr (fun _ => 0) 0 (W.root plan.T plan.i)
+  set Z0 : Fin plan.slots → V := wr (fun _ => 0) 0 (W.root plan.T plan.i)
   set root : Frame K ι := ⟨plan.T, .nil⟩
   have hinit : init W plan = ⟨Z0, .call plan.left 0, [root]⟩ := rfl
   obtain ⟨Z', hrun, hZ', -⟩ :=
@@ -120,7 +120,7 @@ theorem machine_eq_increments (W : Noise K ι) (plan : Plan K ι) (fuel : ℕ)
   simp [root]
 
 /-- Combined with Layer 2: the machine emits the reference Brownian-bridge increments. -/
-theorem machine_eq_ref (W : Noise K ι) (plan : Plan K ι) (fuel : ℕ)
+theorem machine_eq_ref (W : Noise K V ι) (plan : Plan K ι) (fuel : ℕ)
     (hfuel : cost plan.left + 2 ≤ fuel) :
     (stepN W fuel (init W plan)).1 = diffs 0 ((plan.refPath W).map Prod.snd) := by
   rw [machine_eq_increments W plan fuel hfuel, Plan.increments_eq]
