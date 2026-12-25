@@ -1,8 +1,10 @@
 /-
 The first formulation in notes/InitialProposal.md, written the way production code
 would run it:
- ① a frame records what a node pointer would give access to (time, right sub-tree, slot);
- ② `Z` is a pre-allocated array of `H` slots, indexed by node depth;
+ ① a frame records what a node pointer would give access to: `T(n)` and `R(n)`;
+ ② `Z` is a pre-allocated array of `H` slots. A frame's slot is its position on the
+   stack (the number of frames below it), so the parent `p` of a call is always the
+   top frame, and a popped frame's slot is reused by the next call;
  ③ the recursion is a small-step machine with an explicit stack of activation
    records, and each step may emit one increment (a coroutine yield);
  ④ the call on the right sub-tree is a tail call: its caller's frame is popped first.
@@ -18,10 +20,20 @@ def Tree.height {K : Type u} {ι : Type v} : Tree K ι → ℕ
   | .nil => 0
   | .node l _ _ r => max l.height r.height + 1
 
-/-- Height of a plan, counting the root. A plan needs exactly this many `Z` slots. -/
+/-- The most frames that a call on this sub-tree has on the stack at once. A node's
+frame stays while its left sub-tree runs; its right sub-tree runs after it is popped. -/
+def Tree.slots {K : Type u} {ι : Type v} : Tree K ι → ℕ
+  | .nil => 0
+  | .node l _ _ r => max (l.slots + 1) r.slots
+
+/-- Height of a plan, counting the root. -/
 def Plan.height {K : Type u} {ι : Type v} (plan : Plan K ι) : ℕ := plan.left.height + 1
 
-/-! ### Slots: an array of `H` values indexed by depth -/
+/-- Slots (and frames) the machine needs for a plan, counting the root. At most
+`plan.height` (see `Plan.slots_le_height`), and smaller for right-leaning trees. -/
+def Plan.slots {K : Type u} {ι : Type v} (plan : Plan K ι) : ℕ := plan.left.slots + 1
+
+/-! ### Slots: an array of `H` values -/
 
 section Slots
 variable {K : Type u} [Zero K] {H : ℕ}
@@ -35,26 +47,22 @@ def wr (Z : Fin H → K) (j : ℕ) (x : K) : Fin H → K := fun k => if k.val = 
 end Slots
 
 /-- Activation record of `Generate(n, t, p)` while it waits for its left sub-tree.
-On return it emits `Z(n)` and tail-calls `Generate(R(n), T(n), p)`. Here `p` is the
-‘parent’ in the call stack: the frame below this one (an ancestor node, not
-necessarily the tree parent, because right calls are tail calls). -/
+On return it emits `Z(n)` and tail-calls `Generate(R(n), T(n), p)`, where `p` is the
+frame below this one. -/
 structure Frame (K : Type u) (ι : Type v) where
   T : K           -- T(n)
   r : Tree K ι    -- R(n)
-  d : ℕ           -- slot of n (its depth)
-  pT : K          -- T(p)
-  pd : ℕ          -- slot of p
 
-/-- What the machine does next: call `Generate(n, t, p)` (the node `n` sits at
-depth `d`, and `p` has time `pT` and slot `pd`), or return to the top frame. -/
+/-- What the machine does next: call `Generate(n, t, p)`, where `p` is the top
+frame, or return to the top frame. -/
 inductive Ctrl (K : Type u) (ι : Type v) where
-  | call (n : Tree K ι) (d : ℕ) (t pT : K) (pd : ℕ)
+  | call (n : Tree K ι) (t : K)
   | ret
 
 structure State (K : Type u) (ι : Type v) (H : ℕ) where
   Z : Fin H → K
   ctrl : Ctrl K ι
-  stack : List (Frame K ι)
+  stack : List (Frame K ι)   -- top first
 
 variable {K : Type u} {ι : Type v} [Field K] {H : ℕ}
 
@@ -62,17 +70,20 @@ variable {K : Type u} {ι : Type v} [Field K] {H : ℕ}
 and the next state. A call on an empty sub-tree returns at once; that is the same
 as the pseudo-code's "if L(n) exists" checks. -/
 def step (N : Noise K ι) : State K ι H → Option (Option K × State K ι H)
-  | ⟨Z, .call .nil _ _ _ _, stk⟩ => some (none, ⟨Z, .ret, stk⟩)
-  | ⟨Z, .call (.node l T i r) d t pT pd, stk⟩ =>
+  | ⟨Z, .call .nil _, stk⟩ => some (none, ⟨Z, .ret, stk⟩)
+  | ⟨Z, .call (.node l T i r) t, p :: stk⟩ =>
+    -- p's slot is stk.length; n's slot is the next one up.
+    let d := stk.length + 1
     -- Z(n) ← sample with mean Z(p)·(T(n)-t)/(T(p)-t)
-    let Z := wr Z d (rd Z pd * (T - t) / (pT - t) + N.bridge t T pT i)
+    let Z := wr Z d (rd Z stk.length * (T - t) / (p.T - t) + N.bridge t T p.T i)
     -- Z(p) ← Z(p) - Z(n)
-    let Z := wr Z pd (rd Z pd - rd Z d)
-    -- Generate(L(n), t, n), keeping this frame to finish afterwards
-    some (none, ⟨Z, .call l (d + 1) t T d, ⟨T, r, d, pT, pd⟩ :: stk⟩)
-  | ⟨Z, .ret, f :: stk⟩ =>
-    -- emit Z(n), pop the frame, tail-call Generate(R(n), T(n), p)
-    some (some (rd Z f.d), ⟨Z, .call f.r (f.d + 1) f.T f.pT f.pd, stk⟩)
+    let Z := wr Z stk.length (rd Z stk.length - rd Z d)
+    -- Generate(L(n), t, n): push n's frame, which now owns slot d
+    some (none, ⟨Z, .call l t, ⟨T, r⟩ :: p :: stk⟩)
+  | ⟨_, .call (.node ..) _, []⟩ => none   -- unreachable: a parent frame is always present
+  | ⟨Z, .ret, n :: stk⟩ =>
+    -- emit Z(n), pop n's frame, tail-call Generate(R(n), T(n), p) in n's old slot
+    some (some (rd Z stk.length), ⟨Z, .call n.r n.T, stk⟩)
   | ⟨_, .ret, []⟩ => none
 
 /-- Run up to `k` steps, collecting the emitted values. -/
@@ -85,12 +96,12 @@ def stepN (N : Noise K ι) : ℕ → State K ι H → List K × State K ι H
       let (es, s'') := stepN N k s'
       (e.toList ++ es, s'')
 
-/-- Initial state: `Z(nT)` holds the root's draw, the root's frame (which has no
-right sub-tree) waits to emit it, and the machine calls `Generate(L(nT), t0, nT)`. -/
-def init (N : Noise K ι) (plan : Plan K ι) : State K ι plan.height where
+/-- Initial state: slot 0 holds the root's draw `Z(nT)`, the root's frame (which has
+no right sub-tree) waits to emit it, and the machine calls `Generate(L(nT), t0, nT)`. -/
+def init (N : Noise K ι) (plan : Plan K ι) : State K ι plan.slots where
   Z := wr (fun _ => 0) 0 (N.root plan.T plan.i)
-  ctrl := .call plan.left 1 0 plan.T 0
-  stack := [⟨plan.T, .nil, 0, plan.T, 0⟩]
+  ctrl := .call plan.left 0
+  stack := [⟨plan.T, .nil⟩]
 
 /-- Exact number of steps taken by a call on a sub-tree, including its return. -/
 def cost {K : Type u} {ι : Type v} : Tree K ι → ℕ
