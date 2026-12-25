@@ -14,7 +14,7 @@ def plan : Plan ℚ ℕ :=
               (node nil 5 5 (node nil 6 6 nil))
     T := 7, i := 0 }
 
-/-- Fake draws: any values work for Layer 1, so use simple rationals. -/
+/-- Fake draws: any values work for Layer 2, so use simple rationals. -/
 def N : Noise ℚ ℕ :=
   { root := fun T i => T + i
     bridge := fun t T u i => (T - t) * (u - T) / (u - t) + i / 3 }

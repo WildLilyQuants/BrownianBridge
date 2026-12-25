@@ -119,7 +119,7 @@ theorem machine_eq_increments (N : Noise K ι) (plan : Plan K ι) (fuel : ℕ)
     stepN_halted N ⟨Z', .ret, []⟩ rfl, hZ', Plan.increments]
   simp [root]
 
-/-- Combined with Layer 1: the machine emits the reference Brownian-bridge increments. -/
+/-- Combined with Layer 2: the machine emits the reference Brownian-bridge increments. -/
 theorem machine_eq_ref (N : Noise K ι) (plan : Plan K ι) (fuel : ℕ)
     (hfuel : cost plan.left + 2 ≤ fuel) :
     (stepN N fuel (init N plan)).1 = diffs 0 ((plan.refPath N).map Prod.snd) := by

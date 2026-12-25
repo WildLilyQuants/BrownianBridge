@@ -3,7 +3,7 @@ Definitions for the incremental Brownian-bridge algorithm (notes/InitialProposal
 
 Everything is generic over a field `K` (ℝ in practice, ℚ for `#eval` tests) and an
 index type `ι` for QMC dimensions. The Gaussian draws are abstracted as a `Noise`:
-Layer 1 (pathwise correctness) holds whatever values the draws take.
+Layer 2 (pathwise correctness) holds whatever values the draws take.
 -/
 import Mathlib
 
@@ -13,7 +13,7 @@ universe u v
 
 /-- A sub-tree of a Brownian-bridge plan. Each node has a time `T` and the index `i`
 of the QMC dimension that drives it. In-order traversal is meant to give increasing
-times, but Layer 1 never needs that assumption. -/
+times, but Layer 2 never needs that assumption. -/
 inductive Tree (K : Type u) (ι : Type v) where
   | nil : Tree K ι
   | node (l : Tree K ι) (T : K) (i : ι) (r : Tree K ι) : Tree K ι

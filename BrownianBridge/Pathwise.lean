@@ -1,5 +1,5 @@
 /-
-Layer 1: pathwise correctness. For every plan and every value of the draws, the
+Layer 2: pathwise correctness. For every plan and every value of the draws, the
 proposed algorithm emits exactly the increments of the standard recursive Brownian
 bridge. No hypotheses are needed: not even ordered times or `t < u`.
 -/
@@ -64,7 +64,7 @@ theorem gen_eq_ref (N : Noise K ι) (n : Tree K ι) (t wt u wu : K) :
     · simp
     · simp only; ring
 
-/-- **Layer 1.** The plan's emitted increments are the successive differences of the
+/-- **Layer 2.** The plan's emitted increments are the successive differences of the
 reference Brownian-bridge path, starting from `W(0) = 0`. -/
 theorem Plan.increments_eq (N : Noise K ι) (plan : Plan K ι) :
     plan.increments N = diffs 0 ((plan.refPath N).map Prod.snd) := by
