@@ -51,12 +51,12 @@ Define the following recursive procedure that runs on the nodes of the binary tr
 
 ```
 proc Generate(n, t, q):
-  # n, q are nodes
-  # n is not nT
-  # [t, T(q)] bracket the current sub-interval in the Brownian bridge, with t0 ≤ t < T(q)
+  # n, q are nodes.
+  # n is not nT.
+  # [t, T(q)] bracket the current sub-interval in the Brownian bridge, with t0 ≤ t < T(q).
 
   # Brownian bridge with "interpolated" conditional variance and mean
-  Z(n) ← random normal sample (for n's QMC dimension) 
+  Z(n) ← Gaussian sample (for n's QMC dimension) 
          with variance
            (T(n)-t) * (T(q)-T(n)) / (T(q)-t)
          and mean
@@ -79,7 +79,7 @@ To generate all steps of the Brownian motion in order,
 we run:
 
 ```
-Z(nT) ← random normal sample (for nT's QMC dimension) 
+Z(nT) ← Gaussian sample (for nT's QMC dimension) 
         with variance T(nT) 
         and mean 0
 
@@ -88,3 +88,59 @@ if L(nT) exists:
 
 Emit Z(nT)
 ```
+
+## The algorithm in pseudo-code, alternate formulation
+
+The following re-formulation makes the updates to the increments more explicit,
+which might help in formal proofs.
+
+```
+proc Generate(n, t, u, y):
+  # n is the target node.
+  # [t, u] bracket the current sub-interval in the Brownian bridge, with t0 ≤ t < u.
+  # y is the initial value of Z(q) from the first formulation.
+  #
+  # This procedure returns the accumulated increment of the Brownian motion from t, 
+  # to the latest time reachable from the sub-tree rooted at n.  If u is T(q)
+  # from the first formulation, then “the latest time reachable…” is the
+  # predecessor of u in the tree.
+
+  # Increment over the interval [t, T(n)] conditional on parent's bridge over [t, u].
+  # This formula collapses to z = y if n = nT, which may be handled as a special case.
+  z := Gaussian sample (for n's QMC dimension) 
+       with variance
+         (T(n)-t) * (u-T(n)) / (u-t)
+       and mean
+         y * (T(n)-t) / (u-t)
+
+  if L(n) exists:
+    # wL is the accumulated increment on [t, pred T(n)]
+    wL := Generate(L(n), t, T(n), z)
+  else:
+    # pred T(n) = t if there is no L(n)
+    wL := 0
+
+  Emit (z-wL) as the next increment, over [pred T(n), T(n)]
+
+  If R(n) exists:
+    # wR is the accumulated increment over [T(n), pred u]
+    wR := Generate(R(n), T(n), u, y-z)
+  else:
+    # No R(n) means pred u = T(n), except when n = nT
+    wR := 0
+
+  # Return the accumulated increment over [t, last timepoint]
+  return z+wR
+```
+
+To generate all steps of the Brownian motion in order,
+we run:
+
+```
+z := Gaussian sample (for nT's QMC dimension) 
+     with variance T(nT) 
+     and mean 0
+
+Generate(nT, t0, T(nT), z)
+```
+
