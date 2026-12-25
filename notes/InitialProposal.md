@@ -17,10 +17,11 @@ Brownian motion, forward through time, as if one were simulating the Brownian mo
 random walk (independent increments).
 
 When I was working for my old firm, I had figured out a way to re-formulate the Brownian Bridge
-simulation “incrementally”. The most critical aspect of the simulation is that it only needs 
-to store a number of intermediate values equal to the maximum depth of the tree that represents
-the Brownian-Bridge plan.  When the simulation is vectorized, as it must for reasonable
-performance, the scheme saves significant amounts of memory and thus is more cache-friendly.
+simulation “incrementally”. A critical aspect of the simulation is that it only needs
+intermediate storage of size `O(h)`, where `h` is the height of the binary tree that 
+represents the Brownian-Bridge plan.  When the simulation is vectorized, as it must for reasonable
+performance, buffering only `O(h)` results saves significant amounts of memory and
+thus is more cache-friendly.
 
 I do not have the source code of the proprietary quant library that I had worked on, or the
 rough proof/argument that I made on the correctness of my formulation.  It is usually not found
@@ -31,10 +32,10 @@ investigate what formal methods can be used to prove it correct.
 
 ## Problem set-up and notation
 
-Let the distinct time points, represented as positive numbers, to use in the Brownian bridge be
+Let the distinct time points to use in the Brownian bridge, represented as positive numbers, be
 arranged in a binary tree, such that in-order traversal of the tree gives the time points in
 increasing order.  The tree is not necessarily a full tree; it is constructed based on
-heuristics regarding what the important timepoints of the Brownian path are.
+heuristics regarding what the important time points of the Brownian path are.
 
 Assume the initial condition for the Brownian motion is 0 at time `t0 = 0`.
 
@@ -103,7 +104,13 @@ which might help in formal proofs.
 
 ```
 proc Generate(n, t, u, y):
-  # n is the target node.
+  # n is the target node, or nil.
+  #
+  # If n is nil, this procedure returns 0 immediately and does nothing else.
+  # This case is used to handle empty sub-trees.
+  #
+  # Otherwise, when n is not nil:
+  #
   # [t, u] brackets the current sub-interval in the Brownian bridge, 
   #   with t0 ≤ t < T(n) ≤ u.
   #
@@ -115,6 +122,9 @@ proc Generate(n, t, u, y):
   # from the first formulation, then “the latest time reachable…” is the
   # predecessor of u in the tree.
 
+  if n is nil:
+    return 0
+
   # Increment over the interval [t, T(n)] conditional on parent's bridge over [t, u].
   # This formula collapses to z = y when n = nT, 
   #   which may be handled as a special case instead.
@@ -124,23 +134,18 @@ proc Generate(n, t, u, y):
        and mean
          y * (T(n)-t) / (u-t)
 
-  if L(n) exists:
-    # wL is the accumulated increment on [t, pred T(n)]
-    wL := Generate(L(n), t, T(n), z)
-  else:
-    # pred T(n) = t if there is no L(n)
-    wL := 0
+  # wL is the accumulated increment on [t, pred T(n)].
+  # wL = 0 and pred T(n) = t if L(n) is nil.
+  wL := Generate(L(n), t, T(n), z)
 
   Emit (z-wL) as the next increment, over [pred T(n), T(n)]
 
-  If R(n) exists:
-    # wR is the accumulated increment over [T(n), pred u]
-    wR := Generate(R(n), T(n), u, y-z)
-  else:
-    # No R(n) means pred u = T(n), except when n = nT
-    wR := 0
+  # wR is the accumulated increment over [T(n), pred u].
+  # R(n) being nil means pred u = T(n), for n ≠ nT.
+  # If n = nT, then wR = 0 and pred u is replaced by u = nT = T(n).
+  wR := Generate(R(n), T(n), u, y-z)
 
-  # Return the accumulated increment over [t, last timepoint]
+  # Return the accumulated increment over [t, last time point]
   return z+wR
 ```
 
@@ -159,7 +164,7 @@ Generate(nT, t0, T(nT), z)
 
 The C++ implementation that I had worked on hews closely to the first formulation.  Some additional color:
 
-1. Nodes were represented as pointers from which the associated timepoint, QMC index, etc. were looked up.
+1. Nodes were represented as pointers from which the associated time point, QMC index, etc. were looked up.
 2. The array Z was pre-allocated and indexed by depth.  
 3. The pseudo-code is written as if one Gaussian sample is generated at a time, but the real code
    generated many samples of a multi-dimensional Brownian path.  So `Z` is realized as a 
@@ -177,7 +182,7 @@ The tail recursion seems like a minor optimization, but has several desirable co
    becomes intuitively obvious.  Each invocation of `Generate` (first formulation) only
    manipulates `Z(n)` (the current slot) and `Z(p)` (the slot of the parent in the call stack).
 
-   The value slots will also not collide when index by the *depth in the tree*, but that
+   The value slots will also not collide when indexed by the *depth in the tree*, but that
    is a little harder to see.  
 
    The depth of a node in the tree, of course, is always greater or equal to the depth of
