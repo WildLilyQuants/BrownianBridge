@@ -1,3 +1,6 @@
 import BrownianBridge.Defs
 import BrownianBridge.Pathwise
+import BrownianBridge.Machine
+import BrownianBridge.MachineCorrect
+import BrownianBridge.MachineStack
 import BrownianBridge.Examples

@@ -1,9 +1,9 @@
 /-
-Sanity checks: run both constructions on ℚ with made-up "draws", and list the
+Sanity checks: run all three constructions on ℚ with made-up "draws", and list the
 axioms each theorem depends on. Lean's evaluator cannot run on ℝ, which is why the
 definitions are generic over a field.
 -/
-import BrownianBridge.Pathwise
+import BrownianBridge.MachineStack
 
 namespace BrownianBridge.Examples
 
@@ -26,8 +26,17 @@ def N : Noise ℚ ℕ :=
 example : plan.increments N = diffs 0 ((plan.refPath N).map Prod.snd) :=
   Plan.increments_eq N plan
 
+-- The first formulation, as a machine with `plan.height` = 4 slots.
+#eval plan.height                                 -- 4
+#eval cost plan.left + 2                          -- steps to finish
+#eval (stepN N 100 (init N plan)).1               -- same list again
+-- Largest number of frames on the stack over the whole run (bound: 4).
+#eval ((List.range 40).map fun k => (stepN N k (init N plan)).2.stack.length).max?
+
 #print axioms Plan.increments_eq
 #print axioms Plan.refPath_times
 #print axioms ref_lastTime
+#print axioms machine_eq_ref
+#print axioms stack_length_le
 
 end BrownianBridge.Examples
