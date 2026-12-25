@@ -48,13 +48,33 @@ end Slots
 
 /-- Activation record of `Generate(n, t, p)` while it waits for its left sub-tree.
 On return it emits `Z(n)` and tail-calls `Generate(R(n), T(n), p)`, where `p` is the
-frame below this one. -/
+frame below this one.
+
+Note that `n`, i.e. the current node, and `t`, i.e. the start time,
+is not stored in `Frame` because it is in `Ctrl` instead.
+-/
 structure Frame (K : Type u) (ι : Type v) where
   T : K           -- T(n)
   r : Tree K ι    -- R(n)
 
 /-- What the machine does next: call `Generate(n, t, p)`, where `p` is the top
-frame, or return to the top frame. -/
+frame, or return to the top frame.
+
+`Ctrl` corresponds roughly to what the quant author would call the
+‘instruction pointer’ for the current invocation of `Generate(n, t, p)`.
+`ret` means to yield (emit) the Brownian motion increment (`Z(n)`),
+while `call(…)` refers to just before entering a new invocation
+of `Generate(n, t, p)`.
+
+The parameters are encoded in `call(…)` because they are omitted
+from `Frame`.  They are actually not needed after yielding the Brownian
+motion increment, so are not stored in `Frame` in this theoretical model
+of the algorithm.
+
+In the case of `call(…)`, the top of `stack` has the activation record
+for the parent `p`, not for the current node `n`.  But in the case of
+`ret`, the top of `stack` is the activation record for `n`.
+-/
 inductive Ctrl (K : Type u) (ι : Type v) where
   | call (n : Tree K ι) (t : K)
   | ret
