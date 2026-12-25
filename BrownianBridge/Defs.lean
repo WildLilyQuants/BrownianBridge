@@ -47,7 +47,7 @@ def lastD {α : Type*} : α → List α → α
 meaning of "the latest time reachable from the sub-tree" in the notes. -/
 def Tree.lastTime (n : Tree K ι) (t : K) : K := lastD t n.times
 
-def Plan.times (p : Plan K ι) : List K := p.left.times ++ [p.T]
+def Plan.times (plan : Plan K ι) : List K := plan.left.times ++ [plan.T]
 
 /-- Successive differences, starting from `a`: `diffs a [x₁, x₂, …] = [x₁ - a, x₂ - x₁, …]`. -/
 def diffs : K → List K → List K
@@ -66,9 +66,9 @@ def ref (N : Noise K ι) : Tree K ι → K → K → K → K → List (K × K)
     ref N l t wt T w ++ (T, w) :: ref N r T w u wu
 
 /-- The reference path at all plan times, starting from `W(0) = 0`. -/
-def Plan.refPath (N : Noise K ι) (p : Plan K ι) : List (K × K) :=
-  let w := N.root p.T p.i
-  ref N p.left 0 0 p.T w ++ [(p.T, w)]
+def Plan.refPath (N : Noise K ι) (plan : Plan K ι) : List (K × K) :=
+  let w := N.root plan.T plan.i
+  ref N plan.left 0 0 plan.T w ++ [(plan.T, w)]
 
 /-! ### The proposed algorithm (alternate formulation in the notes) -/
 
@@ -85,9 +85,9 @@ def gen (N : Noise K ι) : Tree K ι → K → K → K → List K × K
 
 /-- All emitted increments for a plan. The root is handled outside `gen`: its draw has
 variance `T(nT)` and mean 0, and it has no right sub-tree. -/
-def Plan.increments (N : Noise K ι) (p : Plan K ι) : List K :=
-  let z := N.root p.T p.i
-  let L := gen N p.left 0 p.T z
+def Plan.increments (N : Noise K ι) (plan : Plan K ι) : List K :=
+  let z := N.root plan.T plan.i
+  let L := gen N plan.left 0 plan.T z
   L.1 ++ [z - L.2]
 
 end BrownianBridge

@@ -1,6 +1,6 @@
 /-
 Memory bound for the stack of activation records. Together with `Z` having type
-`Fin p.height → K`, this shows the machine's storage is O(plan height).
+`Fin plan.height → K`, this shows the machine's storage is O(plan height).
 It holds because the right call is a tail call: a frame only waits on its left
 sub-tree, so the frames on the stack have strictly decreasing depths.
 -/
@@ -75,11 +75,11 @@ theorem stepN_inv (N : Noise K ι) (k : ℕ) :
     intro s hs
     cases h : step N s with
     | none => simp [stepN, h, hs]
-    | some p => obtain ⟨e, s'⟩ := p; simpa [stepN, h] using ih s' (step_inv N hs h)
+    | some res => obtain ⟨e, s'⟩ := res; simpa [stepN, h] using ih s' (step_inv N hs h)
 
-theorem init_inv (N : Noise K ι) (p : Plan K ι) : Inv p.height (init N p) := by
+theorem init_inv (N : Noise K ι) (plan : Plan K ι) : Inv plan.height (init N plan) := by
   refine ⟨?_, ?_⟩
-  · show 1 + p.left.height ≤ p.left.height + 1 ∧ Desc 1 [⟨p.T, .nil, 0, p.T, 0⟩]
+  · show 1 + plan.left.height ≤ plan.left.height + 1 ∧ Desc 1 [⟨plan.T, .nil, 0, plan.T, 0⟩]
     exact ⟨by omega, by simp [Desc]⟩
   intro f hf
   simp only [init, List.mem_singleton] at hf
@@ -87,9 +87,9 @@ theorem init_inv (N : Noise K ι) (p : Plan K ι) : Inv p.height (init N p) := b
   simp [Tree.height, Plan.height]
 
 /-- **Stack bound.** At every point of the run, the machine holds at most
-`p.height` activation records. -/
-theorem stack_length_le (N : Noise K ι) (p : Plan K ι) (k : ℕ) :
-    (stepN N k (init N p)).2.stack.length ≤ p.height :=
-  (stepN_inv N k _ (init_inv N p)).length_le
+`plan.height` activation records. -/
+theorem stack_length_le (N : Noise K ι) (plan : Plan K ι) (k : ℕ) :
+    (stepN N k (init N plan)).2.stack.length ≤ plan.height :=
+  (stepN_inv N k _ (init_inv N plan)).length_le
 
 end BrownianBridge

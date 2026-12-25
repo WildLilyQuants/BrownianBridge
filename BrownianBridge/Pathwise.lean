@@ -66,16 +66,16 @@ theorem gen_eq_ref (N : Noise K ι) (n : Tree K ι) (t wt u wu : K) :
 
 /-- **Layer 1.** The plan's emitted increments are the successive differences of the
 reference Brownian-bridge path, starting from `W(0) = 0`. -/
-theorem Plan.increments_eq (N : Noise K ι) (p : Plan K ι) :
-    p.increments N = diffs 0 ((p.refPath N).map Prod.snd) := by
-  have h := gen_eq_ref N p.left 0 0 p.T (N.root p.T p.i)
+theorem Plan.increments_eq (N : Noise K ι) (plan : Plan K ι) :
+    plan.increments N = diffs 0 ((plan.refPath N).map Prod.snd) := by
+  have h := gen_eq_ref N plan.left 0 0 plan.T (N.root plan.T plan.i)
   rw [sub_zero] at h
   simp only [Plan.increments, Plan.refPath, h, List.map_append, diffs_append]
   simp [diffs]
 
 /-- …and the reference path visits the plan's times in in-order. -/
-theorem Plan.refPath_times (N : Noise K ι) (p : Plan K ι) :
-    (p.refPath N).map Prod.fst = p.times := by
+theorem Plan.refPath_times (N : Noise K ι) (plan : Plan K ι) :
+    (plan.refPath N).map Prod.fst = plan.times := by
   simp [Plan.refPath, Plan.times, ref_times]
 
 end BrownianBridge

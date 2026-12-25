@@ -19,7 +19,7 @@ def Tree.height {K : Type u} {ι : Type v} : Tree K ι → ℕ
   | .node l _ _ r => max l.height r.height + 1
 
 /-- Height of a plan, counting the root. A plan needs exactly this many `Z` slots. -/
-def Plan.height {K : Type u} {ι : Type v} (p : Plan K ι) : ℕ := p.left.height + 1
+def Plan.height {K : Type u} {ι : Type v} (plan : Plan K ι) : ℕ := plan.left.height + 1
 
 /-! ### Slots: an array of `H` values indexed by depth -/
 
@@ -87,10 +87,10 @@ def stepN (N : Noise K ι) : ℕ → State K ι H → List K × State K ι H
 
 /-- Initial state: `Z(nT)` holds the root's draw, the root's frame (which has no
 right sub-tree) waits to emit it, and the machine calls `Generate(L(nT), t0, nT)`. -/
-def init (N : Noise K ι) (p : Plan K ι) : State K ι p.height where
-  Z := wr (fun _ => 0) 0 (N.root p.T p.i)
-  ctrl := .call p.left 1 0 p.T 0
-  stack := [⟨p.T, .nil, 0, p.T, 0⟩]
+def init (N : Noise K ι) (plan : Plan K ι) : State K ι plan.height where
+  Z := wr (fun _ => 0) 0 (N.root plan.T plan.i)
+  ctrl := .call plan.left 1 0 plan.T 0
+  stack := [⟨plan.T, .nil, 0, plan.T, 0⟩]
 
 /-- Exact number of steps taken by a call on a sub-tree, including its return. -/
 def cost {K : Type u} {ι : Type v} : Tree K ι → ℕ

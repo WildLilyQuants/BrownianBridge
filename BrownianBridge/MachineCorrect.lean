@@ -33,7 +33,7 @@ theorem stepN_add (N : Noise K ι) (a b : ℕ) (s : State K ι H) :
     rw [Nat.add_right_comm]
     cases h : step N s with
     | none => simp [stepN, h, stepN_halted N s h]
-    | some p => obtain ⟨e, s'⟩ := p; simp [stepN, h, ih]
+    | some res => obtain ⟨e, s'⟩ := res; simp [stepN, h, ih]
 
 theorem stepN_one (N : Noise K ι) {s s' : State K ι H} {e : Option K}
     (h : step N s = some (e, s')) : stepN N 1 s = (e.toList, s') := by
@@ -94,33 +94,33 @@ theorem stepN_call (N : Noise K ι) (n : Tree K ι) :
 
 /-! ### The whole plan -/
 
-/-- **First formulation.** With an array of `p.height` slots, the machine emits
-exactly `p.increments` (the alternate formulation), given enough steps; it then stops. -/
-theorem machine_eq_increments (N : Noise K ι) (p : Plan K ι) (fuel : ℕ)
-    (hfuel : cost p.left + 2 ≤ fuel) :
-    (stepN N fuel (init N p)).1 = p.increments N := by
-  have hH : 0 < p.height := by simp [Plan.height]
-  set Z0 : Fin p.height → K := wr (fun _ => 0) 0 (N.root p.T p.i)
-  set f0 : Frame K ι := ⟨p.T, .nil, 0, p.T, 0⟩
-  have hinit : init N p = ⟨Z0, .call p.left 1 0 p.T 0, [f0]⟩ := rfl
+/-- **First formulation.** With an array of `plan.height` slots, the machine emits
+exactly `plan.increments` (the alternate formulation), given enough steps; it then stops. -/
+theorem machine_eq_increments (N : Noise K ι) (plan : Plan K ι) (fuel : ℕ)
+    (hfuel : cost plan.left + 2 ≤ fuel) :
+    (stepN N fuel (init N plan)).1 = plan.increments N := by
+  have hH : 0 < plan.height := by simp [Plan.height]
+  set Z0 : Fin plan.height → K := wr (fun _ => 0) 0 (N.root plan.T plan.i)
+  set f0 : Frame K ι := ⟨plan.T, .nil, 0, plan.T, 0⟩
+  have hinit : init N plan = ⟨Z0, .call plan.left 1 0 plan.T 0, [f0]⟩ := rfl
   obtain ⟨Z', hrun, hZ', -⟩ :=
-    stepN_call N p.left 1 0 0 p.T Z0 [f0] (by simp [Plan.height]; omega) (by omega)
-  have h0 : rd Z0 0 = N.root p.T p.i := rd_wr_self _ hH _
+    stepN_call N plan.left 1 0 0 plan.T Z0 [f0] (by simp [Plan.height]; omega) (by omega)
+  have h0 : rd Z0 0 = N.root plan.T plan.i := rd_wr_self _ hH _
   rw [h0] at hrun hZ'
   -- Pop the root frame (emit Z(nT)), call its empty right sub-tree, and stop.
   have h1 : step N ⟨Z', .ret, [f0]⟩ =
-      some (some (rd Z' 0), ⟨Z', .call .nil 1 p.T p.T 0, []⟩) := rfl
-  have h2 : step N ⟨Z', .call .nil 1 p.T p.T 0, []⟩ = some (none, ⟨Z', .ret, []⟩) := rfl
+      some (some (rd Z' 0), ⟨Z', .call .nil 1 plan.T plan.T 0, []⟩) := rfl
+  have h2 : step N ⟨Z', .call .nil 1 plan.T plan.T 0, []⟩ = some (none, ⟨Z', .ret, []⟩) := rfl
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hfuel
-  rw [show cost p.left + 2 + k = cost p.left + (1 + (1 + k)) by omega, hinit]
+  rw [show cost plan.left + 2 + k = cost plan.left + (1 + (1 + k)) by omega, hinit]
   simp only [stepN_add, hrun, stepN_one N h1, stepN_one N h2,
     stepN_halted N ⟨Z', .ret, []⟩ rfl, hZ', Plan.increments]
   simp
 
 /-- Combined with Layer 1: the machine emits the reference Brownian-bridge increments. -/
-theorem machine_eq_ref (N : Noise K ι) (p : Plan K ι) (fuel : ℕ)
-    (hfuel : cost p.left + 2 ≤ fuel) :
-    (stepN N fuel (init N p)).1 = diffs 0 ((p.refPath N).map Prod.snd) := by
-  rw [machine_eq_increments N p fuel hfuel, Plan.increments_eq]
+theorem machine_eq_ref (N : Noise K ι) (plan : Plan K ι) (fuel : ℕ)
+    (hfuel : cost plan.left + 2 ≤ fuel) :
+    (stepN N fuel (init N plan)).1 = diffs 0 ((plan.refPath N).map Prod.snd) := by
+  rw [machine_eq_increments N plan fuel hfuel, Plan.increments_eq]
 
 end BrownianBridge
