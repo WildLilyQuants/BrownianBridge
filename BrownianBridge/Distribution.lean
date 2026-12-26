@@ -41,7 +41,11 @@ abbrev Vec (ι : Type*) := ι → ℝ
 
 /-! ### The noise used in practice, and the QMC dimensions of a plan -/
 
-/-- The draws used in practice, given the value `x i` of each N(0, 1) variable `ξᵢ`. -/
+/-- The draws used in practice, given the value `x i` of each N(0, 1) variable `ξᵢ`.
+
+Think of `x` as giving a sample value corresponding to each dimension index `i`.
+`stdNoise` then ‘implements’ the abstract concept of `Noise` using these real samples.
+-/
 noncomputable def stdNoise (x : Vec ι) : Noise ℝ ℝ ι where
   root T i := √T * x i
   bridge t T u i := √((T - t) * (u - T) / (u - t)) * x i
@@ -80,7 +84,18 @@ variable [Fintype ι]
 /-- The draws as coefficient vectors: the draw `ξᵢ` alone is `Vec.unit i`, so the
 root's draw `√T · ξᵢ` is `√T • Vec.unit i`, and similarly for the bridge draws. Run
 with this noise, `gen` computes the coefficient vectors of the increments instead
-of their values. -/
+of their values.
+
+Compared to `stdNoise`, `vecNoise` abstracts out the sample values and the
+random variables, but keeps the coefficients (with the square roots).  For
+computing the covariances of what `gen` outputs, precise data on the
+probability law is not needed, but only the assumption that the original
+random variables have the identity as their covariance matrix: they are
+uncorrelated, with variance 1.  (That they also have mean zero is needed only
+for the means of the outputs.)  To get from "uncorrelated" to "independent",
+and to get normal laws, `Plan.increments_law` also uses that the `ξᵢ` are jointly
+Gaussian; that is the only place where the actual `N(0,1)` law enters.
+-/
 noncomputable def vecNoise : Noise ℝ (Vec ι) ι where
   root T i := √T • Vec.unit i
   bridge t T u i := √((T - t) * (u - T) / (u - t)) • Vec.unit i

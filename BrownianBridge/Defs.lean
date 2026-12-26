@@ -37,20 +37,23 @@ structure Plan (K : Type u) (ι : Type v) where
 Variables of this type are named `W`: they drive the Wiener process, whose values
 the comments write as `W(t)`.
 
-`i` is an arbitrary index that represents the "dimension index" of the random
-draw.  Below, `ξᵢ` stands for the random draw for index `i`.
+`i ∈ ι` is an arbitrary index that represents the "dimension index" of the random
+draw.
 
-`root T i` represents the draw for the terminal value.  If `ξᵢ` is a Gaussian
-random variable, this draw is `√T · ξᵢ`.
+`root T i` represents the draw for the terminal value `W(T)`.  In practice, this
+draw is `√T · ξᵢ` with `ξᵢ` distributed as `N(0,1)`, so it is distributed as `N(0,T)`.
 
-`bridge t T u i` represents the draw of an increment to time T, from time t,
-holding the endpoints at time t and time u conditionally fixed.  If `ξᵢ` is a
-Gaussian random variable, this draw is `√((T-t)(u-T)/(u-t)) · ξᵢ`.
+`bridge t T u i` represents the random part of `W(T)` given `W(t)` and `W(u)`, for
+`t < T < u`: its deviation from the linear interpolation between `W(t)` and `W(u)`.
+(The increment from time t to time T is this deviation plus the interpolated part;
+see `gen` below.)  In practice, this draw is `√((T-t)(u-T)/(u-t)) · ξᵢ` with `ξᵢ`
+distributed as `N(0,1)`, so it is distributed as `N(0, (T-t)(u-T)/(u-t))`, the
+conditional variance of the Brownian bridge.
 
 In Layers 2 and 3, the vector space `V` is treated entirely abstractly as a linear
 space.  The algorithm and proofs only ever deal with linear combinations of elements
-of `V`.  In particular, no square roots are taken (which obviously does not work
-for arbitrary fields `K`); the notation above is only for exposition.  The square
+of `V`.  In particular, no square roots are taken — which obviously does not work
+for arbitrary fields `K`; the notation above is only for exposition.  The square
 roots are only required to derive distributional properties when `V` represents
 random variables.
 
@@ -59,9 +62,14 @@ instances of `V` is to get them from an instance of `Noise`.
 
 The proofs for Layer 2 work by comparing the algorithm's output to be exactly equal,
 as abstract vectors, to what the standard recursive Brownian-Bridge construction
-(`ref` below) would output.  On the other hand, Layer 4 substitutes `V` to be a
-space of random variables, so that the distributional properties of the output
-of the algorithm are verified directly, with probability theory.
+(`def ref` below) would output.  On the other hand, Layer 4 (in
+`theorem Plan.increments_law`) verifies the distributional properties of the output
+of the algorithm directly, with probability theory, without depending on vector
+equality with the standard Brownian Bridge.  It takes `V` to be the space `Vec ι`
+of coefficient vectors.  A vector `c` there stands for the random variable
+`c ⬝ᵥ ξ = ∑ᵢ cᵢ ξᵢ`, and the dot product of two vectors is the covariance of the
+random variables they stand for.  So `Vec ι` is an exact copy of the space of
+random variables spanned by the `ξᵢ`, with covariance as its inner product.
 -/
 structure Noise (K : Type u) (V : Type w) (ι : Type v) where
   root : K → ι → V
