@@ -54,6 +54,10 @@ depending on the arguments:
   - The proof of `theorem genVecs_spec` uses test vectors `w` ∈ ⓑ to express
     that its outputs lie in a subspace (that is the span of the incoming
     increment and the sub-tree's draws).
+
+In principle, we can distinguish ⓐ and ⓑ in Lean's type system.  But we will not,
+because that would require the proofs here to re-state many facts (lemmas and
+theorems) about `ι → ℝ`, to apply to the ‘wrapping’ types.
 -/
 abbrev Vec (ι : Type*) := ι → ℝ
 
@@ -79,51 +83,38 @@ def Plan.dims {K : Type*} (plan : Plan K ι) : List ι := plan.left.dims ++ [pla
 
 variable [DecidableEq ι]
 
-/-- The `i`-th unit vector: 1 in entry `i`, 0 elsewhere. As coefficients, it stands
-for the draw `ξᵢ` alone. (Mathlib's name for it is `Pi.single i 1`.) -/
-def Vec.unit (i : ι) : Vec ι := Pi.single i 1
+/-- Represents the projection `πᵢ` to the `i`th coordinate for an element
+    of `Vec ι`.
 
-/-! The facts about unit vectors that the proofs use. `@[simp]` lets the `simp`
-tactic apply them automatically. -/
+Mechanically, it is the `i`-th unit vector: 1 in entry `i`, 0 elsewhere.
+Like `Vec`, it is an `abbrev`: the proofs say `Vec.unit i`, but Lean's tactics see
+through it to `Pi.single i 1`, so Mathlib's facts about `Pi.single` apply to it.
 
-@[simp] theorem Vec.unit_self (i : ι) : Vec.unit i i = 1 := by simp [Vec.unit]
+As described earlier, `Vec ι` can stand for both the vector space of the sample
+points ⓐ, or its dual space ⓑ.  But `Vec.unit i` is only ever used as an element
+of the dual space, a.k.a. `πᵢ`.  That said, a dot product with `Vec.unit i`
+has different meanings depending on the other argument:
 
-@[simp] theorem Vec.unit_ne {i j : ι} (h : j ≠ i) : Vec.unit i j = 0 := by
-  simp [Vec.unit, h]
+- `Vec.unit i ⬝ᵥ x` for `x` in ⓐ (a sample point):
+
+  Then `⬝ᵥ` is the pairing of ⓑ with ⓐ: the projection `πᵢ` evaluated at the
+  sample point `x`, which is just its coordinate `x i`. No inner product
+  is involved.
+
+- `Vec.unit i ⬝ᵥ c` for `c` in ⓑ (a coefficient vector):
+
+  Here `⬝ᵥ` is the inner product on ⓑ. Because `πᵢ`, across `i ∈ ι`,
+  form an orthonormal basis for ⓑ, the inner product `πᵢ ⬝ᵥ c` equals `c i`,
+  which just extracts the coefficient for `ξᵢ` from `c`.
+
+  By `theorem covariance_dotProduct`, the inner product `πᵢ ⬝ᵥ c` equals the
+  the covariance of `c ⬝ᵥ ξ` with `ξᵢ`. So `c i = 0` reads as “(the random
+  variable represented by) `c` does not involve `ξᵢ`”, or equivalently,
+  “`c` is uncorrelated with `ξᵢ`”.
+ -/
+abbrev Vec.unit (i : ι) : Vec ι := Pi.single i 1
 
 variable [Fintype ι]
-
-/-- Dotting with the `i`-th unit vector (`Vec.unit`) picks out entry `i`. In Lean
-that entry is just `x i`, since a vector is the function from an index to its entry.
-
-`Vec.unit i` itself is always in ⓑ. `Vec ι` plays two roles, as explained in the
-comments to that type, and Lean cannot tell them apart (they are the same type).
-So this lemma is used in both, and what it means depends on the other argument `x`:
-
-- `x` in ⓐ (a sample point). Here `⬝ᵥ` is the pairing of ⓑ with ⓐ: the projection
-  `πᵢ` evaluated at the sample point `x`, which is just the coordinate `x i`
-  of the sample point. No inner product is involved.
-
-- `x` in ⓑ (a coefficient vector, written as `c` elsewhere).
-  Here `⬝ᵥ` is the inner product on ⓑ.
-  * `x i` extracts the coefficient for `ξᵢ` from `x`.
-  * This lemma says that the inner product `Vec.unit i ⬝ᵥ x` equals that coefficient;
-    it depends on `Vec.unit i` being orthonormal (across `i ∈ ι`).
-  * By `theorem covariance_dotProduct`, the inner product is the covariance of
-    `x ⬝ᵥ ξ` with `ξᵢ`. So `x i = 0` reads as
-    “(the random variable represented by) `x` does not involve `ξᵢ`”,
-    or equally, using orthonormality, “`x` is uncorrelated with `ξᵢ`”.
--/
-@[simp] theorem Vec.unit_dotProduct (i : ι) (x : Vec ι) : Vec.unit i ⬝ᵥ x = x i := by
-  simp [Vec.unit]
-
-/-- The same as `Vec.unit_dotProduct`, with the unit vector on the right.
-
-Both lemmas are needed because `simp` matches expressions by their exact form.
-But in this file this lemma is used only with `x` in ⓑ, i.e. as the inner product on ⓑ.
--/
-@[simp] theorem Vec.dotProduct_unit (i : ι) (x : Vec ι) : x ⬝ᵥ Vec.unit i = x i := by
-  simp [Vec.unit]
 
 /-- The draws as coefficient vectors: the draw `ξᵢ` alone is `Vec.unit i`, so the
 root's draw `√T · ξᵢ` is `√T • Vec.unit i`, and similarly for the bridge draws. Run
@@ -236,9 +227,10 @@ theorem genVecs_spec (n : Tree ℝ ι) (t u : ℝ) (y : Vec ι)
       field_simp
     have hau : a * (u - t) = T - t := by rw [← ha]; field_simp
     -- `y` does not involve the node's own draw `ξᵢ`: `y ⬝ᵥ e = y i = 0`.
-    have hye : y ⬝ᵥ e = 0 := by rw [← he, Vec.dotProduct_unit]; exact hyi
+    have hye : y ⬝ᵥ e = 0 := by rw [← he, dotProduct_single, mul_one]; exact hyi
     -- `ξᵢ` has variance 1: `e ⬝ᵥ e = e i = 1`.
-    have hee : e ⬝ᵥ e = 1 := by rw [← he, Vec.dotProduct_unit, Vec.unit_self]
+    have hee : e ⬝ᵥ e = 1 := by
+      rw [← he, dotProduct_single, mul_one]; exact Pi.single_eq_same i 1
     have hzy : z ⬝ᵥ y = T - t := by
       simp [← hz, add_dotProduct, dotProduct_comm e y, hye, hy, hau]
     have hzz : z ⬝ᵥ z = T - t := by
@@ -288,7 +280,7 @@ theorem genVecs_spec (n : Tree ℝ ι) (t u : ℝ) (y : Vec ι)
       -- involve the node's draw `ξᵢ`.
       have hwz : w ⬝ᵥ z = 0 := by
         rw [← hz, dotProduct_add, dotProduct_smul, dotProduct_smul, hw, ← he,
-          Vec.dotProduct_unit, hwd i (by simp [Tree.dims])]
+          dotProduct_single, mul_one, hwd i (by simp [Tree.dims])]
         simp
       rcases List.mem_append.1 hv with hv | hv
       · exact hl3 w hwz (fun j hj ↦ hwd j (by simp [Tree.dims, hj])) v hv
