@@ -29,14 +29,32 @@ open Matrix
 
 variable {ι : Type*}
 
-/-- A vector with one real entry per QMC dimension: a point of ℝ^ι. It holds either
-the values of the draws `ξᵢ`, or the coefficients of a linear combination of them.
-`c ⬝ᵥ x` is the dot product.
+/-- A vector with one real entry per QMC dimension.
 
 Lean represents a vector as the function from an index to its entry, so this is
 just another name for `ι → ℝ`. It is an `abbrev`, which Lean unfolds freely, so
 everything Mathlib knows about `ι → ℝ` (addition, scaling, dot products) applies
-to it unchanged. -/
+to it unchanged.
+
+In Layer 4, `Vec ι` is used for two purposes:
+
+ⓐ Holding the values of the draws `ξᵢ`, i.e. as points in ℝ^ι.
+
+ⓑ Holding the coefficients of a linear combination of the draws `ξᵢ`,
+  i.e. as elements of the dual space to ⓐ.
+
+The dot product `⬝ᵥ`, on a pair of elements from `Vec ι`, is translated differently
+depending on the arguments:
+
+- ⓑ ⬝ᵥ ⓐ: Evaluate ⓑ as a linear form (element of the dual space) against ⓐ.
+- ⓑ ⬝ᵥ ⓑ: Take the inner product on ⓑ, defined to be the standard inner product
+  on `ι → ℝ`.
+  - This inner product is then shown, in `theorem covariance_dotProduct`, to be
+    the covariance of the random variables that the arguments from ⓑ stand for.
+  - The proof of `theorem genVecs_spec` uses test vectors `w` ∈ ⓑ to express
+    that its outputs lie in a subspace (that is the span of the incoming
+    increment and the sub-tree's draws).
+-/
 abbrev Vec (ι : Type*) := ι → ℝ
 
 /-! ### The noise used in practice, and the QMC dimensions of a plan -/
@@ -129,14 +147,29 @@ coefficient vector `y`. -/
 noncomputable def genVecs (n : Tree ℝ ι) (t u : ℝ) (y : Vec ι) : List (Vec ι) :=
   (gen vecNoise n t u y).1 ++ [y - (gen vecNoise n t u y).2]
 
-/-- Main algebraic invariant, about the vectors `genVecs n t u y`. Suppose the
-times are increasing from `t` to `u`, the sub-tree's dimensions are distinct, and
-the incoming increment `y` has the variance `u - t` and does not use the sub-tree's
-dimensions. Then
-1. the variances `v ⬝ᵥ v` are the lengths of the time steps,
-2. the vectors are orthogonal, so the increments are uncorrelated, and
-3. every vector lies in the span of `y` and the sub-tree's dimensions. This is
-   stated as: any `w` orthogonal to all of those is orthogonal to every vector. -/
+/-- Main algebraic invariant, about the vectors `genVecs n t u y`.
+
+Suppose the times are increasing from `t` to `u`, the sub-tree's dimensions are
+distinct, and the incoming increment `y` has the variance `u - t` and does not use
+the sub-tree's dimensions.
+
+This theorem and its proof are purely algebraic, so they involve no calculations
+involving the definition of (co)variance from probability theory.  The words
+“(co)variance” are used here for exposition: what they refer to are the inner
+products over `Vec ι`, with role ⓑ; they will be correctly interpreted as
+(co)variances once `theorem covariance_dotProduct` makes the connection
+with probability theory.
+
+Let `v ∈ Vec ι` denote each of the outputs from `genVecs …`: the emitted
+increments, followed by the remainder increment. Then:
+
+1. The variances `v ⬝ᵥ v` are the lengths of the corresponding time steps.
+2. The vectors `v` are orthogonal, so the increments are uncorrelated.
+3. If `w ∈ Vec ι` represents a random variable uncorrelated with the
+   incoming increment (`w ⬝ᵥ y = 0`), and does not involve any of the sub-tree's
+   draws (`w i = 0` for `i ∈ n.dims`), then that random variable is
+   uncorrelated with every output (`w ⬝ᵥ v = 0`).
+   -/
 theorem genVecs_spec (n : Tree ℝ ι) (t u : ℝ) (y : Vec ι)
     (hs : (t :: (n.times ++ [u])).Pairwise (· < ·)) (hd : n.dims.Nodup)
     (hy : y ⬝ᵥ y = u - t) (hyd : ∀ i ∈ n.dims, y i = 0) :
