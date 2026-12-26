@@ -91,15 +91,22 @@ Like `Vec`, it is an `abbrev`: the proofs say `Vec.unit i`, but Lean's tactics s
 through it to `Pi.single i 1`, so Mathlib's facts about `Pi.single` apply to it.
 
 As described earlier, `Vec ι` can stand for both the vector space of the sample
-points ⓐ, or its dual space ⓑ.  But `Vec.unit i` is only ever used as an element
-of the dual space, a.k.a. `πᵢ`.  That said, a dot product with `Vec.unit i`
-has different meanings depending on the other argument:
+points ⓐ, or its dual space ⓑ.  But `Vec.unit i` is only ever used here as an
+element of the dual space, a.k.a. `πᵢ`.  That said, a dot product with
+`Vec.unit i` has different meanings depending on the other argument:
 
 - `Vec.unit i ⬝ᵥ x` for `x` in ⓐ (a sample point):
 
   Then `⬝ᵥ` is the pairing of ⓑ with ⓐ: the projection `πᵢ` evaluated at the
-  sample point `x`, which is just its coordinate `x i`. No inner product
-  is involved.
+  sample point `x`, which is just its coordinate `x i`.
+
+  Mechanically, `Vec.unit i` is to be treated as a ‘row vector’, i.e. a matrix
+  of one row, and multiplied with `x`, treated as a column vector (matrix of
+  one column).  This matrix multiplication gives the same result as the dot
+  product `⬝ᵥ`, but theoretically does not involve any inner product.  It only
+  needs the coordinate system used for ⓑ to be dual to that used for ⓐ,
+  which it is with the coordinate representation of the dual basis element
+  `πᵢ` being `Vec.unit i`.
 
 - `Vec.unit i ⬝ᵥ c` for `c` in ⓑ (a coefficient vector):
 
