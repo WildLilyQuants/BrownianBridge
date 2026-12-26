@@ -93,9 +93,35 @@ tactic apply them automatically. -/
 
 variable [Fintype ι]
 
+/-- Dotting with the `i`-th unit vector (`Vec.unit`) picks out entry `i`. In Lean
+that entry is just `x i`, since a vector is the function from an index to its entry.
+
+`Vec.unit i` itself is always in ⓑ. `Vec ι` plays two roles, as explained in the
+comments to that type, and Lean cannot tell them apart (they are the same type).
+So this lemma is used in both, and what it means depends on the other argument `x`:
+
+- `x` in ⓐ (a sample point). Here `⬝ᵥ` is the pairing of ⓑ with ⓐ: the projection
+  `πᵢ` evaluated at the sample point `x`, which is just the coordinate `x i`
+  of the sample point. No inner product is involved.
+
+- `x` in ⓑ (a coefficient vector, written as `c` elsewhere).
+  Here `⬝ᵥ` is the inner product on ⓑ.
+  * `x i` extracts the coefficient for `ξᵢ` from `x`.
+  * This lemma says that the inner product `Vec.unit i ⬝ᵥ x` equals that coefficient;
+    it depends on `Vec.unit i` being orthonormal (across `i ∈ ι`).
+  * By `theorem covariance_dotProduct`, the inner product is the covariance of
+    `x ⬝ᵥ ξ` with `ξᵢ`. So `x i = 0` reads as
+    “(the random variable represented by) `x` does not involve `ξᵢ`”,
+    or equally, using orthonormality, “`x` is uncorrelated with `ξᵢ`”.
+-/
 @[simp] theorem Vec.unit_dotProduct (i : ι) (x : Vec ι) : Vec.unit i ⬝ᵥ x = x i := by
   simp [Vec.unit]
 
+/-- The same as `Vec.unit_dotProduct`, with the unit vector on the right.
+
+Both lemmas are needed because `simp` matches expressions by their exact form.
+But in this file this lemma is used only with `x` in ⓑ, i.e. as the inner product on ⓑ.
+-/
 @[simp] theorem Vec.dotProduct_unit (i : ι) (x : Vec ι) : x ⬝ᵥ Vec.unit i = x i := by
   simp [Vec.unit]
 
@@ -209,8 +235,10 @@ theorem genVecs_spec (n : Tree ℝ ι) (t u : ℝ) (y : Vec ι)
       rw [← hσ, Real.mul_self_sqrt (div_nonneg (by nlinarith) (by linarith))]
       field_simp
     have hau : a * (u - t) = T - t := by rw [← ha]; field_simp
-    have hye : y ⬝ᵥ e = 0 := by simp [← he, hyi]
-    have hee : e ⬝ᵥ e = 1 := by simp [← he]
+    -- `y` does not involve the node's own draw `ξᵢ`: `y ⬝ᵥ e = y i = 0`.
+    have hye : y ⬝ᵥ e = 0 := by rw [← he, Vec.dotProduct_unit]; exact hyi
+    -- `ξᵢ` has variance 1: `e ⬝ᵥ e = e i = 1`.
+    have hee : e ⬝ᵥ e = 1 := by rw [← he, Vec.dotProduct_unit, Vec.unit_self]
     have hzy : z ⬝ᵥ y = T - t := by
       simp [← hz, add_dotProduct, dotProduct_comm e y, hye, hy, hau]
     have hzz : z ⬝ᵥ z = T - t := by
@@ -243,6 +271,9 @@ theorem genVecs_spec (n : Tree ℝ ι) (t u : ℝ) (y : Vec ι)
       -- A right vector is orthogonal to `z` and does not use the left dimensions,
       -- so it is orthogonal to every left vector.
       have h1 : z ⬝ᵥ v' = 0 := hr3 z hzyz (fun j hj ↦ hzd j (hir' j hj) (hyr j hj)) v' hv'
+      -- Test with `w = Vec.unit j`, the left sub-tree's draw `ξⱼ`. Dotting with it
+      -- picks out entry `j`, so the test's hypotheses say `(y - z) j = 0` and that
+      -- `ξⱼ` is not a right draw, and its conclusion says `v' j = 0`.
       have h2 : ∀ j ∈ l.dims, v' j = 0 := fun j hj ↦ by
         have := hr3 (Vec.unit j)
           (by simp [hyl j hj, hzl j hj])
@@ -253,8 +284,12 @@ theorem genVecs_spec (n : Tree ℝ ι) (t u : ℝ) (y : Vec ι)
       rw [dotProduct_comm]
       exact hl3 v' (by rw [dotProduct_comm]; exact h1) h2 v hv
     · intro w hw hwd v hv
+      -- `w ⬝ᵥ z = a (w ⬝ᵥ y) + σ (w ⬝ᵥ e) = a · 0 + σ · (w i) = 0`, since `w` does not
+      -- involve the node's draw `ξᵢ`.
       have hwz : w ⬝ᵥ z = 0 := by
-        simp [← hz, ← he, dotProduct_add, hw, hwd i (by simp [Tree.dims])]
+        rw [← hz, dotProduct_add, dotProduct_smul, dotProduct_smul, hw, ← he,
+          Vec.dotProduct_unit, hwd i (by simp [Tree.dims])]
+        simp
       rcases List.mem_append.1 hv with hv | hv
       · exact hl3 w hwz (fun j hj ↦ hwd j (by simp [Tree.dims, hj])) v hv
       · exact hr3 w (by rw [dotProduct_sub, hw, hwz, sub_zero])
