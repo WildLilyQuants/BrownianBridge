@@ -117,8 +117,11 @@ lake build           # check all proofs (seconds once Mathlib is cached)
 ```
 
 `lake build` prints the `#eval` and `#print axioms` output of `Examples.lean`.
-It also prints warnings suggesting `module` at the start of each file. These are
-about Lean's new module system and can be ignored.
+Mathlib uses Lean's new module system, and our files do not. Lake would warn
+about this on every file that imports Mathlib, so `lakefile.toml` turns the warning
+off with `allowNonModules = true`. (Lake caches each file's build log and replays
+it while the file is unchanged. A warning from an earlier build can therefore
+reappear after a settings change, until `.lake/build` is deleted.)
 
 The `lakefile.toml` turns off Lean's `autoImplicit` option. With it on, a
 misspelled name silently becomes a new variable, which is not a safe default for
