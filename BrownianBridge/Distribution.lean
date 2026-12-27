@@ -249,7 +249,10 @@ end Algebra
 /-! ### The coefficients as dual vectors -/
 
 /-- The coordinate projection `πᵢ : x ↦ x i`, an element of the dual space ⓑ. It
-stands for the draw `ξᵢ` alone.
+stands for the draw `ξᵢ` alone, because `πᵢ ξ = ξᵢ`.
+
+The `πᵢ` form the dual basis to the coordinate basis `eⱼ` of `Vec ι` (the unit
+vectors): `πᵢ eⱼ = δᵢⱼ`.
 
 On `master` this role is played by the unit vector `Vec.unit i`, and `πᵢ x` is the
 dot product `Vec.unit i ⬝ᵥ x`. Here it is literally the projection. -/
@@ -288,62 +291,130 @@ open MeasureTheory ProbabilityTheory
 
 variable [Fintype ι] {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω} {ξ : ι → Ω → ℝ}
 
-/-- Independent N(0, 1) draws, taken together, are one Gaussian random sample point. -/
+/-- 
+Independent N(0, 1) draws, taken together, form one vector-valued
+Gaussian random sample point. 
+
+The conclusion needs some sort of hypothesis on the draws beyond that
+they are individually N(0, 1).  The standard counterexample is:
+
+* Let `ξ₁ ~ N(0, 1)`.
+* Let `S` be a random sign, ±1 with probability ½ each, independent of `ξ₁`.
+* Let `ξ₂ = S · ξ₁`. 
+* Then `ξ₁ + ξ₂ = (1 + S) ξ₁` is not Gaussian.
+  It is exactly 0 with probability ½, and `2ξ₁` otherwise.
+-/
 theorem hasGaussianLaw_draws (hlaw : ∀ i, HasLaw (ξ i) (gaussianReal 0 1) P)
     (hind : iIndepFun ξ P) : HasGaussianLaw (fun ω ↦ (ξ · ω)) P :=
   iIndepFun.hasGaussianLaw (fun i ↦ (hlaw i).hasGaussianLaw) hind
 
-/-- The covariance of the random variables `L ξ` and `L' ξ` is the covariance form of
-the law of `ξ`, evaluated at `L` and `L'`. No coordinates are involved. -/
-theorem covariance_strongDual (hG : HasGaussianLaw (fun ω ↦ (ξ · ω)) P)
+/-- For any random sample point `X` with finite second moments, and
+linear functionals `L` and `L'`, the covariance of the random variables 
+`L X` and `L' X` is `B L L'`.
+
+`B` is the covariance form of the law of `X`, the same that is to be
+plugged in to `B` in `genVecs_spec`. In Mathlib, `B` comes from 
+`covarianceBilinDual`.
+
+No coordinates are involved, and neither is any particular law: `X` need not 
+be Gaussian, nor have independent coordinates.
+
+`MemLp X 2 P` says that `X` has finite second moments; it also includes that `X` is
+measurable (up to null sets), which is needed to take its law `P.map X`. -/
+theorem covariance_strongDual [IsProbabilityMeasure P] {X : Ω → Vec ι} (hX : MemLp X 2 P)
     (L L' : StrongDual ℝ (Vec ι)) :
-    cov[fun ω ↦ L (ξ · ω), fun ω ↦ L' (ξ · ω); P] =
-      covarianceBilinDual (P.map (fun ω ↦ (ξ · ω))) L L' := by
-  have := hG.isProbabilityMeasure
-  have := hG.isGaussian_map
-  rw [covarianceBilinDual_eq_covariance IsGaussian.memLp_two_id,
-    covariance_map (by fun_prop) (by fun_prop) hG.aemeasurable]
+    cov[fun ω ↦ L (X ω), fun ω ↦ L' (X ω); P] = covarianceBilinDual (P.map X) L L' := by
+  have hm := hX.aemeasurable
+  rw [covarianceBilinDual_eq_covariance ((memLp_map_measure_iff (by fun_prop) hm).2 hX),
+    covariance_map (by fun_prop) (by fun_prop) hm]
   rfl
 
-/-- For independent N(0, 1) draws, the projections are orthonormal for the covariance
-form. These two lemmas are the only place where coordinates are used, because they are
-where the hypotheses, which are stated in coordinates, are turned into facts about ⓑ.
-This one: `πᵢ` has variance 1. -/
-theorem covarianceBilinDual_proj_self (hlaw : ∀ i, HasLaw (ξ i) (gaussianReal 0 1) P)
-    (hind : iIndepFun ξ P) (i : ι) :
+/-- Each draw `ξᵢ` alone is `πᵢ` applied to `ξ`, so it inherits finite second moments. -/
+theorem memLp_draw (hX : MemLp (fun ω ↦ (ξ · ω)) 2 P) (i : ι) :
+    MemLp (ξ i) 2 P :=
+  (proj i).comp_memLp' hX
+
+/-- The following two lemmas together show that the projections `πᵢ` are orthonormal
+for the covariance form `B`, when the draws have variance 1 and are pairwise
+independent.
+
+The conclusions are about the dual vectors `πᵢ` in ⓑ, but the hypotheses are about
+the random variables `ξᵢ`. The link between the two is that `πᵢ` is the dual basis
+to the coordinate basis `eⱼ` of `Vec ι`: `πᵢ eⱼ = δᵢⱼ`, or equivalently
+`πᵢ x = x i` for every sample point `x`. Applied to the random sample point `ξ`,
+this says `πᵢ ξ = ξᵢ`. So
+
+```
+  B πᵢ πⱼ = cov[πᵢ ξ, πⱼ ξ]  (from covariance_strongDual)
+          = cov[ξᵢ, ξⱼ]      (since πᵢ is the dual basis)
+```
+
+and the hypotheses on `ξᵢ`, `ξⱼ` give the value of the last covariance. This is the
+only place where the coordinates of `Vec ι` are used: the hypotheses name the
+coordinates `ξᵢ`, and these lemmas translate them into facts about ⓑ. For other
+dual vectors `L`, `B L L'` is not given by any hypothesis directly; it follows from
+bilinearity.
+
+Neither lemma needs a Gaussian law, only finite second moments.
+
+The first lemma: `πᵢ` has variance 1, when `ξᵢ` does. -/
+theorem covarianceBilinDual_proj_self [IsProbabilityMeasure P]
+    (hX : MemLp (fun ω ↦ (ξ · ω)) 2 P) (i : ι) (hvar : Var[ξ i; P] = 1) :
     covarianceBilinDual (P.map (fun ω ↦ (ξ · ω))) (proj i) (proj i) = 1 := by
-  rw [← covariance_strongDual (hasGaussianLaw_draws hlaw hind)]
+  rw [← covariance_strongDual hX]
+  -- `πᵢ ξ = ξᵢ`: Lean accepts this by unfolding the definition of `proj`.
   change cov[ξ i, ξ i; P] = 1
-  have := hind.isProbabilityMeasure
-  rw [covariance_self (hlaw i).aemeasurable, (hlaw i).variance_eq, variance_id_gaussianReal]
-  simp
+  rw [covariance_self (memLp_draw hX i).aemeasurable, hvar]
 
-/-- `πᵢ` and `πⱼ` are uncorrelated for `i ≠ j`. -/
-theorem covarianceBilinDual_proj_ne (hlaw : ∀ i, HasLaw (ξ i) (gaussianReal 0 1) P)
-    (hind : iIndepFun ξ P) (i j : ι) (hij : i ≠ j) :
+/-- The second lemma: `πᵢ` and `πⱼ` are uncorrelated when `ξᵢ` and `ξⱼ` are
+independent. After translating to `cov[ξᵢ, ξⱼ]`, this is the standard fact that
+independent variables with finite second moments have covariance 0. -/
+theorem covarianceBilinDual_proj_ne [IsProbabilityMeasure P]
+    (hX : MemLp (fun ω ↦ (ξ · ω)) 2 P) (i j : ι) (hij : IndepFun (ξ i) (ξ j) P) :
     covarianceBilinDual (P.map (fun ω ↦ (ξ · ω))) (proj i) (proj j) = 0 := by
-  rw [← covariance_strongDual (hasGaussianLaw_draws hlaw hind)]
+  rw [← covariance_strongDual hX]
+  -- `πᵢ ξ = ξᵢ` and `πⱼ ξ = ξⱼ`, as in the first lemma.
   change cov[ξ i, ξ j; P] = 0
-  exact (hind.indepFun hij).covariance_eq_zero
-    (hlaw i).hasGaussianLaw.memLp_two (hlaw j).hasGaussianLaw.memLp_two
+  exact hij.covariance_eq_zero (memLp_draw hX i) (memLp_draw hX j)
 
-/-- For independent N(0, 1) draws, `L ξ` has mean 0: its mean is `L` applied to the
-mean of `ξ`, which is the zero vector. -/
-theorem integral_strongDual (hlaw : ∀ i, HasLaw (ξ i) (gaussianReal 0 1) P)
-    (hind : iIndepFun ξ P) (L : StrongDual ℝ (Vec ι)) :
+/-- If each draw `ξᵢ` has mean 0, then `L ξ` has mean 0: its mean is `L` applied to
+the mean of `ξ`, which is the zero vector. Integrability is the only other
+requirement. -/
+theorem integral_strongDual (hX : Integrable (fun ω ↦ (ξ · ω)) P)
+    (h0 : ∀ i, P[ξ i] = 0) (L : StrongDual ℝ (Vec ι)) :
     P[fun ω ↦ L (ξ · ω)] = 0 := by
-  have hG := hasGaussianLaw_draws hlaw hind
-  rw [L.integral_comp_comm hG.integrable]
+  rw [L.integral_comp_comm hX]
   convert L.map_zero
   funext i
-  rw [eval_integral (fun i ↦ (hlaw i).hasGaussianLaw.integrable),
-    (hlaw i).integral_eq, integral_id_gaussianReal]
+  rw [eval_integral (f := fun ω ↦ (ξ · ω)) (fun i ↦ (proj i).integrable_comp hX), h0]
   rfl
 
 /-- **Layer 4.** Suppose the plan's times are increasing and start after 0, its nodes
 use distinct QMC dimensions, and the draws `ξᵢ` are independent N(0, 1). Then the
 emitted increments are independent, and the `k`-th one is N(0, Δtₖ), where
-`Δtₖ` is the `k`-th step of the plan's times starting from 0. -/
+`Δtₖ` is the `k`-th step of the plan's times starting from 0. 
+
+The proof puts the earlier results together. Let `B` be the covariance form on ⓑ
+of the law of `ξ` (`covarianceBilinDual`).
+
+* From the N(0, 1) hypotheses, it first extracts the weaker facts the lemmas need:
+  `ξ` has finite second moments, and each `ξᵢ` has mean 0 and variance 1.
+* `covarianceBilinDual_proj_self` and `covarianceBilinDual_proj_ne` show that the
+  `πᵢ` are orthonormal for `B`, so they are admissible as `e i` in
+  `Plan.increments_spec`. (The second uses that the `ξᵢ` are pairwise independent.)
+* `Plan.increments_spec` then evaluates `B` on the plan's increments under
+  `drawNoise proj`.  The plan's increments are dual vectors `c k` (`Plan.coeffs`): 
+  the variances `B (c k) (c k)` are the lengths of the time steps, 
+  and the covariances are zero.
+* `Plan.increments_stdNoise` pulls the plan's increments back along `ξ`: the
+  increment emitted from the real draws is `c k` evaluated at the sample point, 
+  `c k ξ`. Then `covariance_strongDual` says that the covariances of the random
+  variables `c k ξ` are the values of `B` above.
+* `hasGaussianLaw_draws` shows that `ξ` is jointly Gaussian (this uses independence
+  again), so the increments, a linear image of `ξ`, are jointly Gaussian too. Being
+  uncorrelated, they are therefore independent. Each one is Gaussian with mean 0
+  (`integral_strongDual`) and variance `B (c k) (c k)`, the length of its time step.
+-/
 theorem Plan.increments_law (plan : Plan ℝ ι)
     (hs : (0 :: plan.times).Pairwise (· < ·)) (hd : plan.dims.Nodup)
     (hlaw : ∀ i, HasLaw (ξ i) (gaussianReal 0 1) P) (hind : iIndepFun ξ P) :
@@ -353,10 +424,19 @@ theorem Plan.increments_law (plan : Plan ℝ ι)
         HasLaw (fun ω ↦ (plan.increments (stdNoise (ξ · ω))).getD k 0)
           (gaussianReal 0 ((diffs 0 plan.times).getD k 0).toNNReal) P := by
   have hG := hasGaussianLaw_draws hlaw hind
+  have := hind.isProbabilityMeasure
+  -- What the lemmas above need from the draws: finite second moments, variance 1,
+  -- mean 0. Here they come from the N(0, 1) law.
+  have hm : MemLp (fun ω ↦ (ξ · ω)) 2 P := hG.memLp_two
+  have hvar1 : ∀ i, Var[ξ i; P] = 1 := fun i ↦ by
+    rw [(hlaw i).variance_eq, variance_id_gaussianReal]; simp
+  have h0 : ∀ i, P[ξ i] = 0 := fun i ↦ by
+    rw [(hlaw i).integral_eq, integral_id_gaussianReal]
   -- The covariance form on ⓑ, and the algebra applied to it.
   let B := covarianceBilinDual (P.map (fun ω ↦ (ξ · ω)))
   obtain ⟨h1, h2⟩ := plan.increments_spec B.toBilinForm (covarianceBilinDual_comm (μ := _))
-    proj (covarianceBilinDual_proj_self hlaw hind) (covarianceBilinDual_proj_ne hlaw hind)
+    proj (fun i ↦ covarianceBilinDual_proj_self hm i (hvar1 i))
+    (fun i j hij ↦ covarianceBilinDual_proj_ne hm i j (hind.indepFun hij))
     hs hd
   change plan.coeffs.map _ = _ at h1
   change plan.coeffs.Pairwise _ at h2
@@ -383,8 +463,8 @@ theorem Plan.increments_law (plan : Plan ℝ ι)
   have hGc : HasGaussianLaw (fun ω k ↦ c k (ξ · ω)) P :=
     hG.map (ContinuousLinearMap.pi c)
   refine ⟨hGc.iIndepFun_of_covariance_eq_zero fun j k hjk ↦ ?_, fun k ↦ ⟨by fun_prop, ?_⟩⟩
-  · rw [covariance_strongDual hG, horth j k hjk]
-  · rw [(hGc.eval k).map_eq_gaussianReal, integral_strongDual hlaw hind,
-      ← covariance_self (by fun_prop), covariance_strongDual hG, hvar]
+  · rw [covariance_strongDual hG.memLp_two, horth j k hjk]
+  · rw [(hGc.eval k).map_eq_gaussianReal, integral_strongDual (hm.integrable (by norm_num)) h0,
+      ← covariance_self (by fun_prop), covariance_strongDual hG.memLp_two, hvar]
 
 end BrownianBridge
