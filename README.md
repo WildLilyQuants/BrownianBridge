@@ -84,7 +84,7 @@ Layers 1–3 are enough.
   - `V = Fin 8 → K` is a SIMD batch of 8 paths. Every operation acts lane by lane.
   - In Layer 4, `V` is the dual space of ℝ^ι, the linear functionals on the vector
     of draws, so running the algorithm computes each increment as a functional of
-    the draws. (Branch `proof-dual`; `master` uses coefficient vectors in ℝ^ι.)
+    the draws. 
 
   The proofs are over ℝ in effect, but Lean cannot run code on ℝ, so
   `Examples.lean` runs all three constructions on ℚ and checks they agree, both

@@ -1,17 +1,32 @@
 /-
 Layer 4: the distribution of the increments.
 
-*This is the coordinate-free variant (branch `proof-dual`). The `master` branch
-uses one type, `Vec ι`, for both sample points and coefficient vectors, and the dot
-product `⬝ᵥ` for both the pairing and the covariance. Here those roles have separate
-types, and the covariance is an explicit bilinear form.*
-
 Take the draws from the noise used in practice (`stdNoise`): the root draws
 `√T · ξᵢ`, and a node draws `√((T-t)(u-T)/(u-t)) · ξᵢ`. Suppose the times are
 increasing, starting after 0, every node has its own QMC dimension, and the `ξᵢ`
 are independent N(0, 1). Then the emitted increments are independent, and the
 increment over `[s, s']` is N(0, s' - s). That is exactly the law of the increments
 of a Wiener process at the plan's times.
+
+The proofs here are deliberately coordinate-free.  In the author's opinion, they
+are more elegant than the proofs with coordinate calculations, which reside in 
+earlier revisions:
+
+  - That there are really two vector spaces involved (see below) is inherent
+    to the structure of the proof.
+  - But the proofs with coordinate calculations used the same type in Lean, 
+    `Vec ι` for both spaces, and the dot product `⬝ᵥ` for both the 
+    pairing and the covariance.  For a human to understand the proof well,
+    extensive comments distinguishing the two roles of `Vec ι` and `⬝ᵥ` had
+    to be written anyway.
+  - In the current coordinate-free proof, the algebra states what actually
+    makes the proof work: the draws are orthonormal for the covariance. 
+    It no longer has to say "the dot product happens to be the covariance".
+  - The preceding point also makes the proof reusable as is for correlated 
+    draws: only `B` and the two `_proj` lemmas would change.
+  - Fortunately, thanks to Mathlib being built on similar coordinate-free 
+    foundations, the coordinate-free proof experiences little friction,
+    and in fact some steps from the old proof got simpler.
 
 Two vector spaces are involved, and here they have different types:
 
@@ -52,9 +67,10 @@ variable {ι : Type*}
 Lean represents a vector as the function from an index to its entry, so this is
 just another name for `ι → ℝ`. It is an `abbrev`, which Lean unfolds freely.
 
-Unlike on `master`, coefficient vectors (role ⓑ) do **not** use this type. They are
-elements of `StrongDual ℝ (Vec ι)`. So a `Vec ι` is never dotted with anything: the
-only way to get a number out of it is to apply a functional, `L x`.
+Unlike the previous "coordinateful" proof, coefficient vectors (role ⓑ) 
+do **not** use this type. They are elements of `StrongDual ℝ (Vec ι)`. So 
+a `Vec ι` is never dotted with anything: the only way to get a number out of it
+is to apply a functional, `L x`.
 -/
 abbrev Vec (ι : Type*) := ι → ℝ
 
@@ -127,10 +143,10 @@ emitted increments, followed by the remainder increment. Then:
    sub-tree's draws (`B w (e i) = 0` for `i ∈ n.dims`), then it is uncorrelated
    with every output (`B w v = 0`).
 
-Compare `master`: there the hypotheses `y i = 0` and `w i = 0` read off a
-coordinate, and the proof needed `Vec.unit i ⬝ᵥ c = c i` to turn them into
-statements about the dot product. Here they are stated with `B` from the start, so
-that step disappears.
+A "coordinateful" proof would have the hypotheses `y i = 0` and `w i = 0` read 
+off coordinates, and would also need `Vec.unit i ⬝ᵥ c = c i` to turn them into
+statements about the dot product. Here the hypotheses are stated directly using
+`B`; in particular, `B y (e i) = 0` and `B w (e i) = 0`.
 -/
 theorem genVecs_spec (B : LinearMap.BilinForm ℝ V) (hB : ∀ v w, B v w = B w v)
     (e : ι → V) (he1 : ∀ i, B (e i) (e i) = 1) (he0 : ∀ i j, i ≠ j → B (e i) (e j) = 0)
@@ -254,8 +270,10 @@ stands for the draw `ξᵢ` alone, because `πᵢ ξ = ξᵢ`.
 The `πᵢ` form the dual basis to the coordinate basis `eⱼ` of `Vec ι` (the unit
 vectors): `πᵢ eⱼ = δᵢⱼ`.
 
-On `master` this role is played by the unit vector `Vec.unit i`, and `πᵢ x` is the
-dot product `Vec.unit i ⬝ᵥ x`. Here it is literally the projection. -/
+In the previous "coordinateful" proof, this role is played by the unit vector 
+`Vec.unit i`, and `πᵢ x` is the dot product `Vec.unit i ⬝ᵥ x`. Here it is 
+literally the projection. 
+-/
 abbrev proj (i : ι) : StrongDual ℝ (Vec ι) := ContinuousLinearMap.proj i
 
 /-- Evaluation at the sample point `x`, as a linear map from ⓑ to ℝ: it turns a
