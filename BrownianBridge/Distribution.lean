@@ -1,30 +1,31 @@
 /-
 Layer 4: the distribution of the increments.
 
-Take the draws from the noise used in practice (`stdNoise`): the root draws
-`√T · ξᵢ`, and a node draws `√((T-t)(u-T)/(u-t)) · ξᵢ`. Suppose the times are
-increasing, starting after 0, every node has its own QMC dimension, and the `ξᵢ`
-are independent N(0, 1). Then the emitted increments are independent, and the
-increment over `[s, s']` is N(0, s' - s). That is exactly the law of the increments
-of a Wiener process at the plan's times.
+Suppose the times for the Brownian-bridge plan are increasing, starting after 0,
+every node has its own QMC dimension, and the `ξᵢ` are independent random
+variables distributed as `N(0, 1)`.
+
+Then the proofs in this file show that the emitted increments are independent,
+and the increment over `[s, s']` is `N(0, s' - s)`. That is exactly the law of
+the increments of a Wiener process at the plan's times.
 
 The proofs here are deliberately coordinate-free.  In the author's opinion, they
-are more elegant than the proofs with coordinate calculations, which reside in 
+are more elegant than the proofs with coordinate calculations, which reside in
 earlier revisions:
 
   - That there are really two vector spaces involved (see below) is inherent
     to the structure of the proof.
-  - But the proofs with coordinate calculations used the same type in Lean, 
-    `Vec ι` for both spaces, and the dot product `⬝ᵥ` for both the 
+  - But the proofs with coordinate calculations used the same type in Lean,
+    `Vec ι` for both spaces, and the dot product `⬝ᵥ` for both the
     pairing and the covariance.  For a human to understand the proof well,
     extensive comments distinguishing the two roles of `Vec ι` and `⬝ᵥ` had
     to be written anyway.
   - In the current coordinate-free proof, the algebra states what actually
-    makes the proof work: the draws are orthonormal for the covariance. 
+    makes the proof work: the draws are orthonormal for the covariance.
     It no longer has to say "the dot product happens to be the covariance".
-  - The preceding point also makes the proof reusable as is for correlated 
+  - The preceding point also makes the proof reusable as is for correlated
     draws: only `B` and the two `_proj` lemmas would change.
-  - Fortunately, thanks to Mathlib being built on similar coordinate-free 
+  - Fortunately, thanks to Mathlib being built on similar coordinate-free
     foundations, the coordinate-free proof experiences little friction,
     and in fact some steps from the old proof got simpler.
 
@@ -52,7 +53,7 @@ The proof has two halves.
   nor `B` needs a basis, and the `e i` need not span `V`.
 * **Probability.** Take `V` = ⓑ, `e i = proj i`, and `B` the covariance form of the
   law of `ξ`. Coordinates enter only here, because the hypotheses are stated in
-  coordinates: independent N(0, 1) draws make `B (proj i) (proj j)` equal to 1 if
+  coordinates: independent `N(0, 1)` draws make `B (proj i) (proj j)` equal to 1 if
   `i = j` and 0 otherwise. Mathlib then knows that `(L ξ)` for a family of `L` is
   jointly Gaussian, and that uncorrelated jointly Gaussian variables are independent.
 -/
@@ -67,8 +68,8 @@ variable {ι : Type*}
 Lean represents a vector as the function from an index to its entry, so this is
 just another name for `ι → ℝ`. It is an `abbrev`, which Lean unfolds freely.
 
-Unlike the previous "coordinateful" proof, coefficient vectors (role ⓑ) 
-do **not** use this type. They are elements of `StrongDual ℝ (Vec ι)`. So 
+Unlike the previous "coordinateful" proof, coefficient vectors (role ⓑ)
+do **not** use this type. They are elements of `StrongDual ℝ (Vec ι)`. So
 a `Vec ι` is never dotted with anything: the only way to get a number out of it
 is to apply a functional, `L x`.
 -/
@@ -76,12 +77,16 @@ abbrev Vec (ι : Type*) := ι → ℝ
 
 /-! ### The draws, and the QMC dimensions of a plan -/
 
-/-- The draws as vectors: the draw `ξᵢ` alone is the vector `e i`, so the root's draw
-`√T · ξᵢ` is `√T • e i`, and similarly for the bridge draws.
+/-- The draws as vectors: the draw `ξᵢ` alone is represented by the vector `e i`.
 
 This is the only definition of the draws in Layer 4. It is used with two spaces `V`:
+
 * `V = ℝ`, with `e = x` a sample point: the numbers used in practice (`stdNoise`);
-* `V` = ⓑ, with `e = proj`: the functionals that the increments are (`Plan.coeffs`).
+* `V` = ⓑ, with `e = proj`: the projections over the vector-valued draws that
+  extract the value for each coordinate (`Plan.coeffs`).
+
+The multipliers with the square roots seen below are the well-known ones to scale
+up a draw distributed as `N(0,1)` to have the desired variances.
 -/
 noncomputable def drawNoise {V : Type*} [AddCommGroup V] [Module ℝ V] (e : ι → V) :
     Noise ℝ V ι where
@@ -95,7 +100,7 @@ theorem drawNoise_map {V V' : Type*} [AddCommGroup V] [Module ℝ V] [AddCommGro
     (drawNoise e).map f = drawNoise (f ∘ e) := by
   simp [Noise.map, drawNoise]
 
-/-- The draws used in practice, given the value `x i` of each N(0, 1) variable `ξᵢ`.
+/-- The draws used in practice, given the value `x i` of each `N(0, 1)` variable `ξᵢ`.
 
 Think of `x` as giving a sample value corresponding to each dimension index `i`.
 `stdNoise` then ‘implements’ the abstract concept of `Noise` using these real samples.
@@ -103,6 +108,9 @@ Think of `x` as giving a sample value corresponding to each dimension index `i`.
 It is `drawNoise` with `V = ℝ`, where scaling `•` is multiplication: the root draws
 `√T * x i`, and a node draws `√((T-t)(u-T)/(u-t)) * x i`. It is an `abbrev`, so
 Lean unfolds it to `drawNoise x` freely; the separate name is for the reader.
+
+In Layer 4, the vector `x` is always `ξ · ω`, for some element `ω ∈ Ω`
+of the probability sample space.
 -/
 noncomputable abbrev stdNoise (x : Vec ι) : Noise ℝ ℝ ι := drawNoise x
 
@@ -128,22 +136,25 @@ noncomputable def genVecs (e : ι → V) (n : Tree ℝ ι) (t u : ℝ) (y : V) :
 
 /-- Main algebraic invariant, about the vectors `genVecs e n t u y`.
 
-`B` is a symmetric bilinear form on `V`, and the `e i` are orthonormal for it. The
-words “(co)variance” and “uncorrelated” are used for exposition: they mean values
-of `B`. Only in the probability section does `B` become the actual covariance.
+In this theorem, `B` is any symmetric bilinear form on `V`, such that `e i` are
+orthonormal for it. The words “(co)variance” and “uncorrelated” are used here
+only for exposition: they mean the values of `B`. Only in the probability section
+does `B` become the actual covariance.
 
 Suppose the times are increasing from `t` to `u`, the sub-tree's dimensions are
 distinct, and the incoming increment `y` has the variance `u - t` and is
-uncorrelated with the sub-tree's draws. Let `v` denote each of the outputs: the
-emitted increments, followed by the remainder increment. Then:
+uncorrelated with the sub-tree's draws. Let `v` denote each of the outputs
+from `genVecs e n t u y`: emitted increments, followed by the remainder increment.
+
+Then:
 
 1. The variances `B v v` are the lengths of the corresponding time steps.
 2. The vectors `v` are orthogonal, so the increments are uncorrelated.
-3. If `w` is uncorrelated with the incoming increment (`B w y = 0`) and with the
-   sub-tree's draws (`B w (e i) = 0` for `i ∈ n.dims`), then it is uncorrelated
-   with every output (`B w v = 0`).
+3. Any `w` that is uncorrelated with the incoming increment (`B w y = 0`)
+   and with the sub-tree's draws (`B w (e i) = 0` for `i ∈ n.dims`), is
+   uncorrelated with every output (`B w v = 0`).
 
-A "coordinateful" proof would have the hypotheses `y i = 0` and `w i = 0` read 
+A "coordinateful" proof would have the hypotheses `y i = 0` and `w i = 0` read
 off coordinates, and would also need `Vec.unit i ⬝ᵥ c = c i` to turn them into
 statements about the dot product. Here the hypotheses are stated directly using
 `B`; in particular, `B y (e i) = 0` and `B w (e i) = 0`.
@@ -270,9 +281,9 @@ stands for the draw `ξᵢ` alone, because `πᵢ ξ = ξᵢ`.
 The `πᵢ` form the dual basis to the coordinate basis `eⱼ` of `Vec ι` (the unit
 vectors): `πᵢ eⱼ = δᵢⱼ`.
 
-In the previous "coordinateful" proof, this role is played by the unit vector 
-`Vec.unit i`, and `πᵢ x` is the dot product `Vec.unit i ⬝ᵥ x`. Here it is 
-literally the projection. 
+In the previous "coordinateful" proof, this role is played by the unit vector
+`Vec.unit i`, and `πᵢ x` is the dot product `Vec.unit i ⬝ᵥ x`. Here it is
+literally the projection.
 -/
 abbrev proj (i : ι) : StrongDual ℝ (Vec ι) := ContinuousLinearMap.proj i
 
@@ -309,32 +320,40 @@ open MeasureTheory ProbabilityTheory
 
 variable [Fintype ι] {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω} {ξ : ι → Ω → ℝ}
 
-/-- 
-Independent N(0, 1) draws, taken together, form one vector-valued
-Gaussian random sample point. 
+/--
+Independent `N(0, 1)` draws, taken together, form one vector-valued
+Gaussian random sample point.
 
 The conclusion needs some sort of hypothesis on the draws beyond that
-they are individually N(0, 1).  The standard counterexample is:
+they are individually `N(0, 1)`.  The standard counterexample is:
 
 * Let `ξ₁ ~ N(0, 1)`.
 * Let `S` be a random sign, ±1 with probability ½ each, independent of `ξ₁`.
-* Let `ξ₂ = S · ξ₁`. 
+* Let `ξ₂ = S · ξ₁`, which is also Gaussian; the Gaussian distribution remains
+  the same after randomly flipping signs because it is symmetric.
 * Then `ξ₁ + ξ₂ = (1 + S) ξ₁` is not Gaussian.
   It is exactly 0 with probability ½, and `2ξ₁` otherwise.
+
+Note: Mathlib defines a vector-valued random variable `X` to be Gaussian
+using the abstract definition that works on any topological space, including
+infinite-dimensional ones: `X` is Gaussian if `f(X)` for all continuous
+linear functionals `f`.  That is why in these proofs we need to use `StrongDual`
+and not the algebraic dual, even though they coincide for the finite-dimensional
+cases we are concerned with.
 -/
 theorem hasGaussianLaw_draws (hlaw : ∀ i, HasLaw (ξ i) (gaussianReal 0 1) P)
     (hind : iIndepFun ξ P) : HasGaussianLaw (fun ω ↦ (ξ · ω)) P :=
   iIndepFun.hasGaussianLaw (fun i ↦ (hlaw i).hasGaussianLaw) hind
 
 /-- For any random sample point `X` with finite second moments, and
-linear functionals `L` and `L'`, the covariance of the random variables 
+linear functionals `L` and `L'`, the covariance of the random variables
 `L X` and `L' X` is `B L L'`.
 
-`B` is the covariance form of the law of `X`, the same that is to be
-plugged in to `B` in `genVecs_spec`. In Mathlib, `B` comes from 
-`covarianceBilinDual`.
+Here, `B` is the covariance form of the law of `X`, which comes from
+`covarianceBilinDual` in Mathlib.  It will be eventually plugged in
+to `B` in `genVecs_spec`.
 
-No coordinates are involved, and neither is any particular law: `X` need not 
+No coordinates are involved, and neither is any particular law: `X` need not
 be Gaussian, nor have independent coordinates.
 
 `MemLp X 2 P` says that `X` has finite second moments; it also includes that `X` is
@@ -408,24 +427,24 @@ theorem integral_strongDual (hX : Integrable (fun ω ↦ (ξ · ω)) P)
   rfl
 
 /-- **Layer 4.** Suppose the plan's times are increasing and start after 0, its nodes
-use distinct QMC dimensions, and the draws `ξᵢ` are independent N(0, 1). Then the
-emitted increments are independent, and the `k`-th one is N(0, Δtₖ), where
-`Δtₖ` is the `k`-th step of the plan's times starting from 0. 
+use distinct QMC dimensions, and the draws `ξᵢ` are independent `N(0, 1)`. Then the
+emitted increments are independent, and the `k`-th one is `N(0, Δtₖ)`, where
+`Δtₖ` is the `k`-th step of the plan's times starting from 0.
 
 The proof puts the earlier results together. Let `B` be the covariance form on ⓑ
 of the law of `ξ` (`covarianceBilinDual`).
 
-* From the N(0, 1) hypotheses, it first extracts the weaker facts the lemmas need:
+* From the hypothesis of `N(0, 1)`, it first extracts the weaker facts the lemmas need:
   `ξ` has finite second moments, and each `ξᵢ` has mean 0 and variance 1.
 * `covarianceBilinDual_proj_self` and `covarianceBilinDual_proj_ne` show that the
-  `πᵢ` are orthonormal for `B`, so they are admissible as `e i` in
-  `Plan.increments_spec`. (The second uses that the `ξᵢ` are pairwise independent.)
+  dual vectors `πᵢ` (`proj i`) are orthonormal for `B`, so they are admissible as
+  `e i` in `Plan.increments_spec`.
 * `Plan.increments_spec` then evaluates `B` on the plan's increments under
-  `drawNoise proj`.  The plan's increments are dual vectors `c k` (`Plan.coeffs`): 
-  the variances `B (c k) (c k)` are the lengths of the time steps, 
-  and the covariances are zero.
+  `drawNoise proj`.  The plan's increments are dual vectors `c k` (`Plan.coeffs`):
+  their variances `B (c k) (c k)` are the lengths of the time steps,
+  and their covariances are zero.
 * `Plan.increments_stdNoise` pulls the plan's increments back along `ξ`: the
-  increment emitted from the real draws is `c k` evaluated at the sample point, 
+  increment emitted from the real draws is `c k` evaluated at the sample point,
   `c k ξ`. Then `covariance_strongDual` says that the covariances of the random
   variables `c k ξ` are the values of `B` above.
 * `hasGaussianLaw_draws` shows that `ξ` is jointly Gaussian (this uses independence
