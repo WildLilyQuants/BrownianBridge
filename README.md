@@ -73,6 +73,30 @@ Layers 1–3 are enough.
 | 5. Floating point | A bound on the drift between the sum of the increments and `W(T)`. | Gappa, or a written bound | Not done. Each `Z(p) ← Z(p) − Z(n)` adds a rounding error, roughly depth × machine epsilon in total. |
 | 6. Each plan at run time | The schedule built for a particular set of dates is correct. | A small trusted checker (translation validation) | A point for discussion only, not planned. The tree is built at run time from input data, such as a trade's dates, so a checker would have to run in production on every new plan. The idea: compile the plan into a flat list of operations (read slot, write slot, coefficient, σ, emit), and certify each list with a checker of a few hundred lines. Only the checker would need trusting, not the planner. |
 
+## For readers who do not know Lean
+
+This human author did not know Lean either when he started this project.
+
+However, if you have a passing familiarity with functional programming languages,
+and symbolic logic, reading definitions written in Lean may be quite manageable.
+The syntax looks like Haskell, with recursive definitions and heavy use of
+pattern matching.
+
+The proofs of the theorems are more difficult for the human reader, but their
+statements, at least in this repository, are not much harder than the definitions.
+
+In any case, this human author has extensively annotated the definitions
+and theorems (with AI's help), so they can be understood without even going
+through one line of Lean's proof syntax.
+
+The verifications in Layers 2 and 3 employ techniques commonly seen in
+mathematically formal treatments of algorithms and programming languages.
+
+The verifications in Layer 4 rely on abstract vector spaces (in the style of
+Paul Halmos' foundational work, *Finite-Dimensional Vector Spaces*), and
+measure-based probability theory (based on the well-known axiomatization
+by Kolmogorov).  Lean's Mathlib supplies the framework and basic facts needed.
+
 ## How the algorithm is formalised
 
 - **Scalars and values.** Every definition works over any field `K` of scalars,
@@ -157,3 +181,4 @@ proofs.
   one dimension for a batch of paths on demand. Sobol can, because each
   coordinate is an XOR of that dimension's direction numbers.
 - **Floating-point drift** (Layer 5 above).
+
