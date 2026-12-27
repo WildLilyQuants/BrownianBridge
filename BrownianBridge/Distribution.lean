@@ -58,16 +58,37 @@ only way to get a number out of it is to apply a functional, `L x`.
 -/
 abbrev Vec (ι : Type*) := ι → ℝ
 
-/-! ### The noise used in practice, and the QMC dimensions of a plan -/
+/-! ### The draws, and the QMC dimensions of a plan -/
+
+/-- The draws as vectors: the draw `ξᵢ` alone is the vector `e i`, so the root's draw
+`√T · ξᵢ` is `√T • e i`, and similarly for the bridge draws.
+
+This is the only definition of the draws in Layer 4. It is used with two spaces `V`:
+* `V = ℝ`, with `e = x` a sample point: the numbers used in practice (`stdNoise`);
+* `V` = ⓑ, with `e = proj`: the functionals that the increments are (`Plan.coeffs`).
+-/
+noncomputable def drawNoise {V : Type*} [AddCommGroup V] [Module ℝ V] (e : ι → V) :
+    Noise ℝ V ι where
+  root T i := √T • e i
+  bridge t T u i := √((T - t) * (u - T) / (u - t)) • e i
+
+/-- Applying a linear map to the draws is the same as applying it to the vectors
+`e i`. -/
+theorem drawNoise_map {V V' : Type*} [AddCommGroup V] [Module ℝ V] [AddCommGroup V']
+    [Module ℝ V'] (f : V →ₗ[ℝ] V') (e : ι → V) :
+    (drawNoise e).map f = drawNoise (f ∘ e) := by
+  simp [Noise.map, drawNoise]
 
 /-- The draws used in practice, given the value `x i` of each N(0, 1) variable `ξᵢ`.
 
 Think of `x` as giving a sample value corresponding to each dimension index `i`.
 `stdNoise` then ‘implements’ the abstract concept of `Noise` using these real samples.
+
+It is `drawNoise` with `V = ℝ`, where scaling `•` is multiplication: the root draws
+`√T * x i`, and a node draws `√((T-t)(u-T)/(u-t)) * x i`. It is an `abbrev`, so
+Lean unfolds it to `drawNoise x` freely; the separate name is for the reader.
 -/
-noncomputable def stdNoise (x : Vec ι) : Noise ℝ ℝ ι where
-  root T i := √T * x i
-  bridge t T u i := √((T - t) * (u - T) / (u - t)) * x i
+noncomputable abbrev stdNoise (x : Vec ι) : Noise ℝ ℝ ι := drawNoise x
 
 /-- QMC dimensions of the sub-tree, in in-order. -/
 def Tree.dims {K : Type*} : Tree K ι → List ι
@@ -83,12 +104,6 @@ Nothing in this section refers to coordinates, probability, or ℝ^ι. -/
 section Algebra
 
 variable {V : Type*} [AddCommGroup V] [Module ℝ V]
-
-/-- The draws as vectors: the draw `ξᵢ` alone is the vector `e i`, so the root's draw
-`√T · ξᵢ` is `√T • e i`, and similarly for the bridge draws. -/
-noncomputable def drawNoise (e : ι → V) : Noise ℝ V ι where
-  root T i := √T • e i
-  bridge t T u i := √((T - t) * (u - T) / (u - t)) • e i
 
 /-- The vectors of the increments emitted for the sub-tree `n`, followed by that of
 the remainder `W(u) - W(n.lastTime t)`, given the incoming increment's vector `y`. -/
@@ -252,9 +267,12 @@ def evalAt (x : Vec ι) : StrongDual ℝ (Vec ι) →ₗ[ℝ] ℝ where
 noncomputable def Plan.coeffs (plan : Plan ℝ ι) : List (StrongDual ℝ (Vec ι)) :=
   plan.increments (drawNoise proj)
 
-/-- The noise used in practice is the functional noise, evaluated at the draws. -/
+/-- The noise used in practice is the functional noise, evaluated at the draws.
+By `drawNoise_map`, the right side is `drawNoise (evalAt x ∘ proj)`, and
+`evalAt x ∘ proj` is `i ↦ (proj i) x = x i`, which is `x` itself. -/
 theorem stdNoise_eq_map (x : Vec ι) : stdNoise x = (drawNoise proj).map (evalAt x) := by
-  simp [stdNoise, drawNoise, Noise.map, evalAt]
+  rw [drawNoise_map]
+  rfl
 
 /-- With the draws `x`, the plan's increments are its functionals evaluated at `x`.
 This follows from `Plan.increments_map` in Pathwise.lean: `gen` commutes with linear
