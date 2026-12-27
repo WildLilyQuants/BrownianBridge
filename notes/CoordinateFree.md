@@ -90,9 +90,18 @@ Pre-verbal infants as young as 3 months already detect abstract same–different
   - I had remarked early on that Claude's clever approach had some points in common with Wichura's approach.
   - And then it turned out that the algebraic calculations were on *coefficient vectors*, which I immediately
     recognized as elements of some dual space.
+  - One key turning point was when I asked Claude if the proofs for Layer 2 and 3, which had been written
+    for scalars, could be written for an abstract vector space `V`, so that Layer 4 does not have to repeat
+    the definitions and theorems for the coefficient vectors.  Claude did not take that initiative on its
+    own, but agreed with my suggestion with no reservation.
 - For me to understand the proof, I ended up annotating the definitions, with Claude's help.
   - In particular, we drafted long comments on the different roles ⓐ and ⓑ taken by the vectors of `Vec ι`,
     and the different interpretations of the dot product `⬝ᵥ`.
-  - This process took several hours with some false starts on my end.
+  - This process took several hours, with some false starts on my end.
   - So afterwards I wondered if there were less clumsy ways that would scale to bigger proofs.
-
+- There was an inkling of coordinate freedom in Claude's work at the beginning.
+  - Claude created Layer 1, which uses linear forms internally, even before we started the proofs in Lean.
+  - And Layer 1 was the inspiration for me to write down the alternate formulation in the algorithm in [notes/InitialProposal.md](my design/proposal), that treated the increments more abstractly and separated out their effects. 
+  - At the very beginning, there was only the first and original formulation, as a stack machine.
+    If I did not supply the alternate formulation to Claude, then Claude might have come up with one
+    on its own, perhaps with greater difficulty.
