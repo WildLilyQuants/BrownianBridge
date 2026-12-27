@@ -86,6 +86,13 @@ Layers 1–3 are enough.
     of draws, so running the algorithm computes each increment as a functional of
     the draws. 
 
+  The dual space for Layer 4 is the theoretical framework for reasoning about,
+  and calculating with, the vectors of coefficients on the draws.  The framework
+  remains rigorous while not having to invoke any probability theory in the
+  in the purely algebraic part of the proofs.  The same idea already occurs in
+  Layer 1: the Python program there represents the path values as *linear forms*,
+  a.k.a. ‘elements of the linear dual space’.
+
   The proofs are over ℝ in effect, but Lean cannot run code on ℝ, so
   `Examples.lean` runs all three constructions on ℚ and checks they agree, both
   for single paths and for a batch of two.

@@ -62,15 +62,22 @@ instances of `V` is to get them from an instance of `Noise`.
 
 The proofs for Layer 2 work by comparing the algorithm's output to be exactly equal,
 as abstract vectors, to what the standard recursive Brownian-Bridge construction
-(`def ref` below) would output.  On the other hand, Layer 4 (in
-`theorem Plan.increments_law`) verifies the distributional properties of the output
-of the algorithm directly, with probability theory, without depending on vector
-equality with the standard Brownian Bridge.  It takes `V` to be the dual space
-`StrongDual ℝ (Vec ι)` of linear functionals on the sample points.  A functional
-`L` there stands for the random variable `L ξ`, and the covariance of two such
-random variables is a bilinear form on the functionals (`covarianceBilinDual`).
-So the dual space, with that form, is an exact copy of the space of random
-variables spanned by the `ξᵢ`, with covariance as its inner product.
+(`def ref` below) would output.
+
+On the other hand, Layer 4 (in `theorem Plan.increments_law`) verifies the
+distributional properties of the output of the algorithm directly, with probability
+theory, without depending on vector equality with the standard Brownian Bridge.
+It takes `V` to be the dual space `StrongDual ℝ (Vec ι)` of linear functionals
+on the sample points.  A functional `L` there stands for the random variable `L ξ`,
+and the covariance of two such random variables is a bilinear form on the
+functionals (`covarianceBilinDual`).
+
+The dual space is the fancy, theoretical way of reasoning about the vector
+of coefficients on the random variables `ξᵢ`, while not having to refer to
+any random variables, or probability theory, in the purely algebraic part
+of the proofs.  This same idea was fruitfully employed by Claude in Layer 1
+too, when it created a program to test the algorithm, representing the path
+values as *linear forms* — another term for ‘elements of the linear dual space’.
 -/
 structure Noise (K : Type u) (V : Type w) (ι : Type v) where
   root : K → ι → V
