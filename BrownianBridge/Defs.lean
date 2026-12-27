@@ -6,7 +6,7 @@ Everything is generic over three types:
   (ℝ in practice, ℚ for `#eval` tests);
 * `V`, a vector space over `K` for the values of the path and its increments. It is
   `K` itself for a single path, `Fin 8 → K` for a SIMD batch of 8 paths, and in
-  Layer 4 the space of coefficient vectors of the draws. The algorithm only adds
+  Layer 4 the space of linear functionals on the vector of draws. The algorithm only adds
   and subtracts values and scales them by elements of `K`, so this is all it needs;
 * `ι`, the index type of the QMC dimensions.
 The Gaussian draws are abstracted as a `Noise`: Layer 2 (pathwise correctness)
@@ -65,11 +65,12 @@ as abstract vectors, to what the standard recursive Brownian-Bridge construction
 (`def ref` below) would output.  On the other hand, Layer 4 (in
 `theorem Plan.increments_law`) verifies the distributional properties of the output
 of the algorithm directly, with probability theory, without depending on vector
-equality with the standard Brownian Bridge.  It takes `V` to be the space `Vec ι`
-of coefficient vectors.  A vector `c` there stands for the random variable
-`c ⬝ᵥ ξ = ∑ᵢ cᵢ ξᵢ`, and the dot product of two vectors is the covariance of the
-random variables they stand for.  So `Vec ι` is an exact copy of the space of
-random variables spanned by the `ξᵢ`, with covariance as its inner product.
+equality with the standard Brownian Bridge.  It takes `V` to be the dual space
+`StrongDual ℝ (Vec ι)` of linear functionals on the sample points.  A functional
+`L` there stands for the random variable `L ξ`, and the covariance of two such
+random variables is a bilinear form on the functionals (`covarianceBilinDual`).
+So the dual space, with that form, is an exact copy of the space of random
+variables spanned by the `ξᵢ`, with covariance as its inner product.
 -/
 structure Noise (K : Type u) (V : Type w) (ι : Type v) where
   root : K → ι → V

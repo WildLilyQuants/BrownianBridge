@@ -84,7 +84,7 @@ The algorithm only adds, subtracts and scales values, so applying a linear map t
 its draws and inputs is the same as applying it to its outputs. For a SIMD batch
 (`V = Fin 8 → K`), taking one lane is a linear map: so each lane of a batched run
 is exactly the scalar run on that lane's draws. Layer 4 uses this with the map
-"dot product with the draws", from coefficient vectors to numbers. -/
+"evaluate at the draws", turning linear functionals into numbers. -/
 
 /-- Apply a linear map to every draw. -/
 def Noise.map {V' : Type*} [AddCommGroup V'] [Module K V'] (f : V →ₗ[K] V')

@@ -1,6 +1,11 @@
 /-
 Layer 4: the distribution of the increments.
 
+*This is the coordinate-free variant (branch `proof-dual`). The `master` branch
+uses one type, `Vec ι`, for both sample points and coefficient vectors, and the dot
+product `⬝ᵥ` for both the pairing and the covariance. Here those roles have separate
+types, and the covariance is an explicit bilinear form.*
+
 Take the draws from the noise used in practice (`stdNoise`): the root draws
 `√T · ξᵢ`, and a node draws `√((T-t)(u-T)/(u-t)) · ξᵢ`. Suppose the times are
 increasing, starting after 0, every node has its own QMC dimension, and the `ξᵢ`
@@ -8,56 +13,48 @@ are independent N(0, 1). Then the emitted increments are independent, and the
 increment over `[s, s']` is N(0, s' - s). That is exactly the law of the increments
 of a Wiener process at the plan's times.
 
+Two vector spaces are involved, and here they have different types:
+
+ⓐ `Vec ι = ι → ℝ`, the sample points `x`: one value `x i` per QMC dimension. The
+  draws together are one random sample point `ξ = (ξᵢ)ᵢ`.
+
+ⓑ `StrongDual ℝ (Vec ι)`, the continuous linear functionals `L : Vec ι →L[ℝ] ℝ`.
+  A functional `L` stands for the random variable `L ξ`. The draw `ξᵢ` alone is the
+  coordinate projection `proj i`, so `(proj i) x = x i`.
+
+The pairing of ⓑ with ⓐ is function application, `L x`. There is no inner product
+on ⓐ at all. The covariance is a symmetric bilinear form on ⓑ,
+`covarianceBilinDual μ`, where `μ` is the law of `ξ`, i.e. a probability measure on
+ⓐ. Mathlib defines it directly from `μ` with no reference to coordinates.
+
 The proof has two halves.
 
-* **Algebra.** Each increment is a fixed linear combination `c ⬝ᵥ ξ` of the draws.
-  Running `gen` with values in the space `Vec ι` of coefficient vectors, and the
-  noise `vecNoise` (the draw `ξᵢ` is the unit vector `Vec.unit i`), computes these
-  coefficient vectors `c` (`Plan.increments_stdNoise`). `genVecs_spec` shows that
-  they are orthogonal, and that the squared length of each one is the length of its
-  time step.
-* **Probability.** Mathlib knows that linear combinations of independent Gaussians
-  are jointly Gaussian, and that jointly Gaussian variables that are uncorrelated
-  are independent. The covariance of `c ⬝ᵥ ξ` and `c' ⬝ᵥ ξ` is `c ⬝ᵥ c'`, so the
-  algebra gives the independence and the variances.
+* **Algebra** (no coordinates). Take *any* real vector space `V`, a symmetric
+  bilinear form `B` on it (read: covariance), and vectors `e i` that are orthonormal
+  for `B` (read: independent draws with variance 1). Run `gen` with the draws
+  `√… • e i` (`drawNoise e`). Then `genVecs_spec` shows that the outputs are
+  orthogonal for `B`, and that `B v v` is the length of each time step. Neither `V`
+  nor `B` needs a basis, and the `e i` need not span `V`.
+* **Probability.** Take `V` = ⓑ, `e i = proj i`, and `B` the covariance form of the
+  law of `ξ`. Coordinates enter only here, because the hypotheses are stated in
+  coordinates: independent N(0, 1) draws make `B (proj i) (proj j)` equal to 1 if
+  `i = j` and 0 otherwise. Mathlib then knows that `(L ξ)` for a family of `L` is
+  jointly Gaussian, and that uncorrelated jointly Gaussian variables are independent.
 -/
 import BrownianBridge.Pathwise
 
 namespace BrownianBridge
 
-open Matrix
-
 variable {ι : Type*}
 
-/-- A vector with one real entry per QMC dimension.
+/-- A sample point: one real value per QMC dimension, i.e. a point of ℝ^ι (role ⓐ).
 
 Lean represents a vector as the function from an index to its entry, so this is
-just another name for `ι → ℝ`. It is an `abbrev`, which Lean unfolds freely, so
-everything Mathlib knows about `ι → ℝ` (addition, scaling, dot products) applies
-to it unchanged.
+just another name for `ι → ℝ`. It is an `abbrev`, which Lean unfolds freely.
 
-In Layer 4, `Vec ι` is used for two purposes:
-
-ⓐ Holding the values of the draws `ξᵢ`, i.e. as points in ℝ^ι.
-
-ⓑ Holding the coefficients of a linear combination of the draws `ξᵢ`,
-  i.e. as elements of the dual space to ⓐ.
-
-The dot product `⬝ᵥ`, on a pair of elements from `Vec ι`, is translated differently
-depending on the arguments:
-
-- ⓑ ⬝ᵥ ⓐ: Evaluate ⓑ as a linear form (element of the dual space) against ⓐ.
-- ⓑ ⬝ᵥ ⓑ: Take the inner product on ⓑ, defined to be the standard inner product
-  on `ι → ℝ`.
-  - This inner product is then shown, in `theorem covariance_dotProduct`, to be
-    the covariance of the random variables that the arguments from ⓑ stand for.
-  - The proof of `theorem genVecs_spec` uses test vectors `w` ∈ ⓑ to express
-    that its outputs lie in a subspace (that is the span of the incoming
-    increment and the sub-tree's draws).
-
-In principle, we can distinguish ⓐ and ⓑ in Lean's type system.  But we will not,
-because that would require the proofs here to re-state many facts (lemmas and
-theorems) about `ι → ℝ`, to apply to the ‘wrapping’ types.
+Unlike on `master`, coefficient vectors (role ⓑ) do **not** use this type. They are
+elements of `StrongDual ℝ (Vec ι)`. So a `Vec ι` is never dotted with anything: the
+only way to get a number out of it is to apply a functional, `L x`.
 -/
 abbrev Vec (ι : Type*) := ι → ℝ
 
@@ -79,128 +76,56 @@ def Tree.dims {K : Type*} : Tree K ι → List ι
 
 def Plan.dims {K : Type*} (plan : Plan K ι) : List ι := plan.left.dims ++ [plan.i]
 
-/-! ### Algebra: the coefficient vectors -/
+/-! ### Algebra, in an abstract space with a bilinear form
 
-variable [DecidableEq ι]
+Nothing in this section refers to coordinates, probability, or ℝ^ι. -/
 
-/-- Represents the projection `πᵢ` to the `i`th coordinate for an element
-    of `Vec ι`.
+section Algebra
 
-Mechanically, it is the `i`-th unit vector: 1 in entry `i`, 0 elsewhere.
-Like `Vec`, it is an `abbrev`: the proofs say `Vec.unit i`, but Lean's tactics see
-through it to `Pi.single i 1`, so Mathlib's facts about `Pi.single` apply to it.
+variable {V : Type*} [AddCommGroup V] [Module ℝ V]
 
-As described earlier, `Vec ι` can stand for both the vector space of the sample
-points ⓐ, or its dual space ⓑ.  But `Vec.unit i` is only ever used here as an
-element of the dual space, a.k.a. `πᵢ`.  That said, a dot product with
-`Vec.unit i` has different meanings depending on the other argument:
+/-- The draws as vectors: the draw `ξᵢ` alone is the vector `e i`, so the root's draw
+`√T · ξᵢ` is `√T • e i`, and similarly for the bridge draws. -/
+noncomputable def drawNoise (e : ι → V) : Noise ℝ V ι where
+  root T i := √T • e i
+  bridge t T u i := √((T - t) * (u - T) / (u - t)) • e i
 
-- `Vec.unit i ⬝ᵥ x` for `x` in ⓐ (a sample point):
+/-- The vectors of the increments emitted for the sub-tree `n`, followed by that of
+the remainder `W(u) - W(n.lastTime t)`, given the incoming increment's vector `y`. -/
+noncomputable def genVecs (e : ι → V) (n : Tree ℝ ι) (t u : ℝ) (y : V) : List V :=
+  (gen (drawNoise e) n t u y).1 ++ [y - (gen (drawNoise e) n t u y).2]
 
-  Then `⬝ᵥ` is the pairing of ⓑ with ⓐ: the projection `πᵢ` evaluated at the
-  sample point `x`, which is just its coordinate `x i`.
+/-- Main algebraic invariant, about the vectors `genVecs e n t u y`.
 
-  Mechanically, `Vec.unit i` is to be treated as a ‘row vector’, i.e. a matrix
-  of one row, and multiplied with `x`, treated as a column vector (matrix of
-  one column).  This matrix multiplication gives the same result as the dot
-  product `⬝ᵥ`, but theoretically does not involve any inner product.  It only
-  needs the coordinate system used for ⓑ to be dual to that used for ⓐ,
-  which it is with the coordinate representation of the dual basis element
-  `πᵢ` being `Vec.unit i`.
-
-- `Vec.unit i ⬝ᵥ c` for `c` in ⓑ (a coefficient vector):
-
-  Here `⬝ᵥ` is the inner product on ⓑ. Because `πᵢ`, across `i ∈ ι`,
-  form an orthonormal basis for ⓑ, the inner product `πᵢ ⬝ᵥ c` equals `c i`,
-  which just extracts the coefficient for `ξᵢ` from `c`.
-
-  By `theorem covariance_dotProduct`, the inner product `πᵢ ⬝ᵥ c` equals the
-  the covariance of `c ⬝ᵥ ξ` with `ξᵢ`. So `c i = 0` reads as “(the random
-  variable represented by) `c` does not involve `ξᵢ`”, or equivalently,
-  “`c` is uncorrelated with `ξᵢ`”.
- -/
-abbrev Vec.unit (i : ι) : Vec ι := Pi.single i 1
-
-variable [Fintype ι]
-
-/-- The draws as coefficient vectors: the draw `ξᵢ` alone is `Vec.unit i`, so the
-root's draw `√T · ξᵢ` is `√T • Vec.unit i`, and similarly for the bridge draws. Run
-with this noise, `gen` computes the coefficient vectors of the increments instead
-of their values.
-
-Compared to `stdNoise`, `vecNoise` abstracts out the sample values and the
-random variables, but keeps the coefficients (with the square roots).  For
-computing the covariances of what `gen` outputs, precise data on the
-probability law is not needed, but only the assumption that the original
-random variables have the identity as their covariance matrix: they are
-uncorrelated, with variance 1.  (That they also have mean zero is needed only
-for the means of the outputs.)  To get from "uncorrelated" to "independent",
-and to get normal laws, `Plan.increments_law` also uses that the `ξᵢ` are jointly
-Gaussian; that is the only place where the actual `N(0,1)` law enters.
--/
-noncomputable def vecNoise : Noise ℝ (Vec ι) ι where
-  root T i := √T • Vec.unit i
-  bridge t T u i := √((T - t) * (u - T) / (u - t)) • Vec.unit i
-
-/-- The coefficient vectors of a plan's increments. -/
-noncomputable def Plan.coeffs (plan : Plan ℝ ι) : List (Vec ι) := plan.increments vecNoise
-
-/-- Dot product with the draws `x`, as a linear map: it turns a coefficient vector
-into the number it stands for. -/
-def Vec.dotWith (x : Vec ι) : Vec ι →ₗ[ℝ] ℝ where
-  toFun c := c ⬝ᵥ x
-  map_add' a b := add_dotProduct a b x
-  map_smul' r c := by simp [smul_dotProduct]
-
-/-- The noise used in practice is the coefficient-vector noise, dotted with the
-draws. -/
-theorem stdNoise_eq_map (x : Vec ι) : stdNoise x = vecNoise.map (Vec.dotWith x) := by
-  simp [stdNoise, vecNoise, Noise.map, Vec.dotWith]
-
-/-- With the draws `x`, the plan's increments are the dot products of its coefficient
-vectors with `x`. This follows from `Plan.increments_map` in Pathwise.lean: `gen`
-commutes with linear maps. -/
-theorem Plan.increments_stdNoise (x : Vec ι) (plan : Plan ℝ ι) :
-    plan.increments (stdNoise x) = plan.coeffs.map (· ⬝ᵥ x) := by
-  rw [stdNoise_eq_map, Plan.increments_map]
-  rfl
-
-/-- The coefficient vectors of the increments emitted for the sub-tree `n`, followed
-by that of the remainder `W(u) - W(n.lastTime t)`, given the incoming increment's
-coefficient vector `y`. -/
-noncomputable def genVecs (n : Tree ℝ ι) (t u : ℝ) (y : Vec ι) : List (Vec ι) :=
-  (gen vecNoise n t u y).1 ++ [y - (gen vecNoise n t u y).2]
-
-/-- Main algebraic invariant, about the vectors `genVecs n t u y`.
+`B` is a symmetric bilinear form on `V`, and the `e i` are orthonormal for it. The
+words “(co)variance” and “uncorrelated” are used for exposition: they mean values
+of `B`. Only in the probability section does `B` become the actual covariance.
 
 Suppose the times are increasing from `t` to `u`, the sub-tree's dimensions are
-distinct, and the incoming increment `y` has the variance `u - t` and does not use
-the sub-tree's dimensions.
+distinct, and the incoming increment `y` has the variance `u - t` and is
+uncorrelated with the sub-tree's draws. Let `v` denote each of the outputs: the
+emitted increments, followed by the remainder increment. Then:
 
-This theorem and its proof are purely algebraic, so they involve no calculations
-involving the definition of (co)variance from probability theory.  The words
-“(co)variance” are used here for exposition: what they refer to are the inner
-products over `Vec ι`, with role ⓑ; they will be correctly interpreted as
-(co)variances once `theorem covariance_dotProduct` makes the connection
-with probability theory.
-
-Let `v ∈ Vec ι` denote each of the outputs from `genVecs …`: the emitted
-increments, followed by the remainder increment. Then:
-
-1. The variances `v ⬝ᵥ v` are the lengths of the corresponding time steps.
+1. The variances `B v v` are the lengths of the corresponding time steps.
 2. The vectors `v` are orthogonal, so the increments are uncorrelated.
-3. If `w ∈ Vec ι` represents a random variable uncorrelated with the
-   incoming increment (`w ⬝ᵥ y = 0`), and does not involve any of the sub-tree's
-   draws (`w i = 0` for `i ∈ n.dims`), then that random variable is
-   uncorrelated with every output (`w ⬝ᵥ v = 0`).
-   -/
-theorem genVecs_spec (n : Tree ℝ ι) (t u : ℝ) (y : Vec ι)
+3. If `w` is uncorrelated with the incoming increment (`B w y = 0`) and with the
+   sub-tree's draws (`B w (e i) = 0` for `i ∈ n.dims`), then it is uncorrelated
+   with every output (`B w v = 0`).
+
+Compare `master`: there the hypotheses `y i = 0` and `w i = 0` read off a
+coordinate, and the proof needed `Vec.unit i ⬝ᵥ c = c i` to turn them into
+statements about the dot product. Here they are stated with `B` from the start, so
+that step disappears.
+-/
+theorem genVecs_spec (B : LinearMap.BilinForm ℝ V) (hB : ∀ v w, B v w = B w v)
+    (e : ι → V) (he1 : ∀ i, B (e i) (e i) = 1) (he0 : ∀ i j, i ≠ j → B (e i) (e j) = 0)
+    (n : Tree ℝ ι) (t u : ℝ) (y : V)
     (hs : (t :: (n.times ++ [u])).Pairwise (· < ·)) (hd : n.dims.Nodup)
-    (hy : y ⬝ᵥ y = u - t) (hyd : ∀ i ∈ n.dims, y i = 0) :
-    (genVecs n t u y).map (fun v ↦ v ⬝ᵥ v) = diffs t (n.times ++ [u]) ∧
-      (genVecs n t u y).Pairwise (fun v v' ↦ v ⬝ᵥ v' = 0) ∧
-      ∀ w : Vec ι, w ⬝ᵥ y = 0 → (∀ i ∈ n.dims, w i = 0) →
-        ∀ v ∈ genVecs n t u y, w ⬝ᵥ v = 0 := by
+    (hy : B y y = u - t) (hyd : ∀ i ∈ n.dims, B y (e i) = 0) :
+    (genVecs e n t u y).map (fun v ↦ B v v) = diffs t (n.times ++ [u]) ∧
+      (genVecs e n t u y).Pairwise (fun v v' ↦ B v v' = 0) ∧
+      ∀ w : V, B w y = 0 → (∀ i ∈ n.dims, B w (e i) = 0) →
+        ∀ v ∈ genVecs e n t u y, B w v = 0 := by
   induction n generalizing t u y with
   | nil =>
     simp_all [genVecs, gen, Tree.times, diffs]
@@ -216,50 +141,44 @@ theorem genVecs_spec (n : Tree ℝ ι) (t u : ℝ) (y : Vec ι)
     obtain ⟨hdl, ⟨hil, hdr⟩, hlr⟩ := hd
     have hil' : ∀ j ∈ l.dims, j ≠ i := fun j hj ↦ hlr j hj i List.mem_cons_self
     have hir' : ∀ j ∈ r.dims, j ≠ i := fun j hj h ↦ hil (h ▸ hj)
-    have hyl : ∀ j ∈ l.dims, y j = 0 := fun j hj ↦ hyd j (by simp [Tree.dims, hj])
-    have hyr : ∀ j ∈ r.dims, y j = 0 := fun j hj ↦ hyd j (by simp [Tree.dims, hj])
-    have hyi : y i = 0 := hyd i (by simp [Tree.dims])
-    -- The node's draw `z`, the increment over `[t, T]`, has coefficient vector
-    -- `a • y + σ • e`.
+    have hyl : ∀ j ∈ l.dims, B y (e j) = 0 := fun j hj ↦ hyd j (by simp [Tree.dims, hj])
+    have hyr : ∀ j ∈ r.dims, B y (e j) = 0 := fun j hj ↦ hyd j (by simp [Tree.dims, hj])
+    -- The node's draw `z`, the increment over `[t, T]`, is `a • y + σ • e i`.
     simp only [genVecs, gen] at *
-    rw [show (vecNoise : Noise ℝ (Vec ι) ι).bridge t T u i =
-      √((T - t) * (u - T) / (u - t)) • Vec.unit i from rfl]
+    rw [show (drawNoise e).bridge t T u i = √((T - t) * (u - T) / (u - t)) • e i from rfl]
     generalize ha : (T - t) / (u - t) = a
     generalize hσ : √((T - t) * (u - T) / (u - t)) = σ
-    generalize he : Vec.unit i = e
-    generalize hz : a • y + σ • e = z
+    generalize hz : a • y + σ • e i = z
     have hut : u - t ≠ 0 := by linarith
     have hσσ : σ * σ * (u - t) = (T - t) * (u - T) := by
       rw [← hσ, Real.mul_self_sqrt (div_nonneg (by nlinarith) (by linarith))]
       field_simp
     have hau : a * (u - t) = T - t := by rw [← ha]; field_simp
-    -- `y` does not involve the node's own draw `ξᵢ`: `y ⬝ᵥ e = y i = 0`.
-    have hye : y ⬝ᵥ e = 0 := by rw [← he, dotProduct_single, mul_one]; exact hyi
-    -- `ξᵢ` has variance 1: `e ⬝ᵥ e = e i = 1`.
-    have hee : e ⬝ᵥ e = 1 := by
-      rw [← he, dotProduct_single, mul_one]; exact Pi.single_eq_same i 1
-    have hzy : z ⬝ᵥ y = T - t := by
-      simp [← hz, add_dotProduct, dotProduct_comm e y, hye, hy, hau]
-    have hzz : z ⬝ᵥ z = T - t := by
-      have : z ⬝ᵥ z = a * a * (u - t) + σ * σ := by
-        simp [← hz, add_dotProduct, dotProduct_add, dotProduct_comm e y, hye, hy, hee]; ring
+    -- `y` is uncorrelated with the node's own draw `ξᵢ`: a hypothesis, as stated.
+    have hye : B y (e i) = 0 := hyd i (by simp [Tree.dims])
+    have hzy : B z y = T - t := by
+      simp [← hz, hy, hB (e i) y, hye, hau]
+    have hzz : B z z = T - t := by
+      have : B z z = a * a * (u - t) + σ * σ := by
+        simp [← hz, hy, hB (e i) y, hye, he1]; ring
       rw [this]
       rw [← ha] at *
       field_simp
       linear_combination hσσ
-    have hzyz : z ⬝ᵥ (y - z) = 0 := by simp [dotProduct_sub, hzy, hzz]
-    have hyzyz : (y - z) ⬝ᵥ (y - z) = u - T := by
-      simp only [dotProduct_sub, sub_dotProduct, hy, hzy, hzz, dotProduct_comm y z]; ring
-    have hzd : ∀ j, j ≠ i → y j = 0 → z j = 0 := by
-      intro j hji hyj; simp [← hz, ← he, hyj, hji]
-    have hzl : ∀ j ∈ l.dims, z j = 0 := fun j hj ↦ hzd j (hil' j hj) (hyl j hj)
-    have hyzr : ∀ j ∈ r.dims, (y - z) j = 0 := fun j hj ↦ by
+    have hzyz : B z (y - z) = 0 := by simp [hzy, hzz]
+    have hyzyz : B (y - z) (y - z) = u - T := by
+      simp only [map_sub, LinearMap.sub_apply, hy, hzy, hzz, hB y z]; ring
+    -- `z` is uncorrelated with any other draw `ξⱼ` that `y` is uncorrelated with.
+    have hzd : ∀ j, j ≠ i → B y (e j) = 0 → B z (e j) = 0 := by
+      intro j hji hyj; simp [← hz, hyj, he0 i j hji.symm]
+    have hzl : ∀ j ∈ l.dims, B z (e j) = 0 := fun j hj ↦ hzd j (hil' j hj) (hyl j hj)
+    have hyzr : ∀ j ∈ r.dims, B (y - z) (e j) = 0 := fun j hj ↦ by
       simp [hyr j hj, hzd j (hir' j hj) (hyr j hj)]
     -- The induction hypotheses for the two sub-trees.
     obtain ⟨hl1, hl2, hl3⟩ := ihl t T z hsl hdl hzz hzl
     obtain ⟨hr1, hr2, hr3⟩ := ihr T u (y - z) hsr hdr hyzyz hyzr
-    generalize gen vecNoise l t T z = L at *
-    generalize gen vecNoise r T u (y - z) = R at *
+    generalize gen (drawNoise e) l t T z = L at *
+    generalize gen (drawNoise e) r T u (y - z) = R at *
     -- The node's vectors are the left sub-tree's followed by the right sub-tree's.
     rw [show (L.1 ++ (z - L.2) :: R.1) ++ [y - (z + R.2)] =
         (L.1 ++ [z - L.2]) ++ (R.1 ++ [y - z - R.2]) by simp [sub_add_eq_sub_sub]]
@@ -267,31 +186,26 @@ theorem genVecs_spec (n : Tree ℝ ι) (t u : ℝ) (y : Vec ι)
     · rw [List.map_append, hl1, hr1]
       simp [Tree.times, diffs_append, diffs]
     · refine List.pairwise_append.2 ⟨hl2, hr2, fun v hv v' hv' ↦ ?_⟩
-      -- A right vector is orthogonal to `z` and does not use the left dimensions,
-      -- so it is orthogonal to every left vector.
-      have h1 : z ⬝ᵥ v' = 0 := hr3 z hzyz (fun j hj ↦ hzd j (hir' j hj) (hyr j hj)) v' hv'
-      -- Test with `w = Vec.unit j`, the left sub-tree's draw `ξⱼ`. Dotting with it
-      -- picks out entry `j`, so the test's hypotheses say `(y - z) j = 0` and that
-      -- `ξⱼ` is not a right draw, and its conclusion says `v' j = 0`.
-      have h2 : ∀ j ∈ l.dims, v' j = 0 := fun j hj ↦ by
-        have := hr3 (Vec.unit j)
-          (by simp [hyl j hj, hzl j hj])
-          (fun k hk ↦ by
-            simp [Ne.symm (hlr j hj k (by simp [hk]))])
+      -- A right vector is orthogonal to `z` and to the left draws, so it is
+      -- orthogonal to every left vector.
+      have h1 : B z v' = 0 := hr3 z hzyz (fun j hj ↦ hzd j (hir' j hj) (hyr j hj)) v' hv'
+      -- Test with `w = e j`, a left sub-tree's draw. It is uncorrelated with `y - z`
+      -- and with the right draws, so with `v'`.
+      have h2 : ∀ j ∈ l.dims, B v' (e j) = 0 := fun j hj ↦ by
+        rw [hB]
+        exact hr3 (e j)
+          (by simp [hB (e j) y, hB (e j) z, hyl j hj, hzl j hj])
+          (fun k hk ↦ he0 j k (hlr j hj k (by simp [hk])))
           v' hv'
-        simpa using this
-      rw [dotProduct_comm]
-      exact hl3 v' (by rw [dotProduct_comm]; exact h1) h2 v hv
+      rw [hB]
+      exact hl3 v' (by rw [hB]; exact h1) h2 v hv
     · intro w hw hwd v hv
-      -- `w ⬝ᵥ z = a (w ⬝ᵥ y) + σ (w ⬝ᵥ e) = a · 0 + σ · (w i) = 0`, since `w` does not
-      -- involve the node's draw `ξᵢ`.
-      have hwz : w ⬝ᵥ z = 0 := by
-        rw [← hz, dotProduct_add, dotProduct_smul, dotProduct_smul, hw, ← he,
-          dotProduct_single, mul_one, hwd i (by simp [Tree.dims])]
-        simp
+      -- `B w z = a (B w y) + σ (B w (e i)) = 0`.
+      have hwz : B w z = 0 := by
+        simp [← hz, hw, hwd i (by simp [Tree.dims])]
       rcases List.mem_append.1 hv with hv | hv
       · exact hl3 w hwz (fun j hj ↦ hwd j (by simp [Tree.dims, hj])) v hv
-      · exact hr3 w (by rw [dotProduct_sub, hw, hwz, sub_zero])
+      · exact hr3 w (by simp [hw, hwz])
           (fun j hj ↦ hwd j (by simp [Tree.dims, hj])) v hv
 
 theorem diffs_length (a : ℝ) (xs : List ℝ) : (diffs a xs).length = xs.length := by
@@ -299,70 +213,114 @@ theorem diffs_length (a : ℝ) (xs : List ℝ) : (diffs a xs).length = xs.length
   | nil => rfl
   | cons x xs ih => simp [diffs, ih]
 
-/-- The algebraic result for a whole plan: the coefficient vectors are orthogonal,
-and the squared length of each one is its time step. -/
-theorem Plan.coeffs_spec (plan : Plan ℝ ι)
-    (hs : (0 :: plan.times).Pairwise (· < ·)) (hd : plan.dims.Nodup) :
-    plan.coeffs.map (fun v ↦ v ⬝ᵥ v) = diffs 0 plan.times ∧
-      plan.coeffs.Pairwise (fun v v' ↦ v ⬝ᵥ v' = 0) := by
+/-- The algebraic result for a whole plan: the increments' vectors are orthogonal,
+and the variance of each one is its time step. -/
+theorem Plan.increments_spec (B : LinearMap.BilinForm ℝ V) (hB : ∀ v w, B v w = B w v)
+    (e : ι → V) (he1 : ∀ i, B (e i) (e i) = 1) (he0 : ∀ i j, i ≠ j → B (e i) (e j) = 0)
+    (plan : Plan ℝ ι) (hs : (0 :: plan.times).Pairwise (· < ·)) (hd : plan.dims.Nodup) :
+    (plan.increments (drawNoise e)).map (fun v ↦ B v v) = diffs 0 plan.times ∧
+      (plan.increments (drawNoise e)).Pairwise (fun v v' ↦ B v v' = 0) := by
   have hT : 0 < plan.T := List.rel_of_pairwise_cons hs (by simp [Plan.times])
   simp only [Plan.dims, List.nodup_append, List.nodup_cons] at hd
   obtain ⟨hdl, -, hi⟩ := hd
-  obtain ⟨h1, h2, -⟩ := genVecs_spec plan.left 0 plan.T (√plan.T • Vec.unit plan.i) hs hdl
-    (by simp [Real.mul_self_sqrt hT.le])
-    (fun j hj ↦ by simp [hi j hj plan.i List.mem_cons_self])
+  obtain ⟨h1, h2, -⟩ := genVecs_spec B hB e he1 he0 plan.left 0 plan.T
+    (√plan.T • e plan.i) hs hdl
+    (by simp [he1, Real.mul_self_sqrt hT.le])
+    (fun j hj ↦ by simp [he0 plan.i j (hi j hj plan.i List.mem_cons_self).symm])
   exact ⟨h1, h2⟩
 
-theorem Plan.coeffs_length (plan : Plan ℝ ι)
-    (hs : (0 :: plan.times).Pairwise (· < ·)) (hd : plan.dims.Nodup) :
-    plan.coeffs.length = plan.times.length := by
-  simpa [diffs_length] using congrArg List.length (plan.coeffs_spec hs hd).1
+end Algebra
+
+/-! ### The coefficients as dual vectors -/
+
+/-- The coordinate projection `πᵢ : x ↦ x i`, an element of the dual space ⓑ. It
+stands for the draw `ξᵢ` alone.
+
+On `master` this role is played by the unit vector `Vec.unit i`, and `πᵢ x` is the
+dot product `Vec.unit i ⬝ᵥ x`. Here it is literally the projection. -/
+abbrev proj (i : ι) : StrongDual ℝ (Vec ι) := ContinuousLinearMap.proj i
+
+/-- Evaluation at the sample point `x`, as a linear map from ⓑ to ℝ: it turns a
+functional into the number it stands for, given the draws `x`. (This is `x` seen as
+an element of the double dual; Mathlib's name for that is `Module.Dual.eval`.) -/
+def evalAt (x : Vec ι) : StrongDual ℝ (Vec ι) →ₗ[ℝ] ℝ where
+  toFun L := L x
+  map_add' _ _ := rfl
+  map_smul' _ _ := rfl
+
+/-- The increments of a plan, as functionals on the sample points. -/
+noncomputable def Plan.coeffs (plan : Plan ℝ ι) : List (StrongDual ℝ (Vec ι)) :=
+  plan.increments (drawNoise proj)
+
+/-- The noise used in practice is the functional noise, evaluated at the draws. -/
+theorem stdNoise_eq_map (x : Vec ι) : stdNoise x = (drawNoise proj).map (evalAt x) := by
+  simp [stdNoise, drawNoise, Noise.map, evalAt]
+
+/-- With the draws `x`, the plan's increments are its functionals evaluated at `x`.
+This follows from `Plan.increments_map` in Pathwise.lean: `gen` commutes with linear
+maps. -/
+theorem Plan.increments_stdNoise (x : Vec ι) (plan : Plan ℝ ι) :
+    plan.increments (stdNoise x) = plan.coeffs.map (fun L ↦ L x) := by
+  rw [stdNoise_eq_map, Plan.increments_map]
+  rfl
 
 /-! ### Probability -/
 
 open MeasureTheory ProbabilityTheory
 
-variable {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω} {ξ : ι → Ω → ℝ}
+variable [Fintype ι] {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω} {ξ : ι → Ω → ℝ}
 
-/-- For independent N(0, 1) draws, the covariance of `c ⬝ᵥ ξ` and `c' ⬝ᵥ ξ` is `c ⬝ᵥ c'`. -/
-theorem covariance_dotProduct (hlaw : ∀ i, HasLaw (ξ i) (gaussianReal 0 1) P)
-    (hind : iIndepFun ξ P) (c c' : Vec ι) :
-    cov[fun ω ↦ c ⬝ᵥ (ξ · ω), fun ω ↦ c' ⬝ᵥ (ξ · ω); P] = c ⬝ᵥ c' := by
+/-- Independent N(0, 1) draws, taken together, are one Gaussian random sample point. -/
+theorem hasGaussianLaw_draws (hlaw : ∀ i, HasLaw (ξ i) (gaussianReal 0 1) P)
+    (hind : iIndepFun ξ P) : HasGaussianLaw (fun ω ↦ (ξ · ω)) P :=
+  iIndepFun.hasGaussianLaw (fun i ↦ (hlaw i).hasGaussianLaw) hind
+
+/-- The covariance of the random variables `L ξ` and `L' ξ` is the covariance form of
+the law of `ξ`, evaluated at `L` and `L'`. No coordinates are involved. -/
+theorem covariance_strongDual (hG : HasGaussianLaw (fun ω ↦ (ξ · ω)) P)
+    (L L' : StrongDual ℝ (Vec ι)) :
+    cov[fun ω ↦ L (ξ · ω), fun ω ↦ L' (ξ · ω); P] =
+      covarianceBilinDual (P.map (fun ω ↦ (ξ · ω))) L L' := by
+  have := hG.isProbabilityMeasure
+  have := hG.isGaussian_map
+  rw [covarianceBilinDual_eq_covariance IsGaussian.memLp_two_id,
+    covariance_map (by fun_prop) (by fun_prop) hG.aemeasurable]
+  rfl
+
+/-- For independent N(0, 1) draws, the projections are orthonormal for the covariance
+form. These two lemmas are the only place where coordinates are used, because they are
+where the hypotheses, which are stated in coordinates, are turned into facts about ⓑ.
+This one: `πᵢ` has variance 1. -/
+theorem covarianceBilinDual_proj_self (hlaw : ∀ i, HasLaw (ξ i) (gaussianReal 0 1) P)
+    (hind : iIndepFun ξ P) (i : ι) :
+    covarianceBilinDual (P.map (fun ω ↦ (ξ · ω))) (proj i) (proj i) = 1 := by
+  rw [← covariance_strongDual (hasGaussianLaw_draws hlaw hind)]
+  change cov[ξ i, ξ i; P] = 1
   have := hind.isProbabilityMeasure
-  have hm : ∀ i, MemLp (ξ i) 2 P := fun i ↦ (hlaw i).hasGaussianLaw.memLp_two
-  have hcov : ∀ i j, cov[ξ i, ξ j; P] = if i = j then 1 else 0 := by
-    intro i j
-    split_ifs with h
-    · subst h
-      rw [covariance_self (hlaw i).aemeasurable, (hlaw i).variance_eq, variance_id_gaussianReal]
-      simp
-    · exact (hind.indepFun h).covariance_eq_zero (hm i) (hm j)
-  simp only [dotProduct]
-  rw [covariance_fun_sum_fun_sum (fun i ↦ (hm i).const_mul _) (fun i ↦ (hm i).const_mul _)]
-  simp only [covariance_const_mul_left, covariance_const_mul_right, hcov]
-  simp [mul_comm (c' _)]
+  rw [covariance_self (hlaw i).aemeasurable, (hlaw i).variance_eq, variance_id_gaussianReal]
+  simp
 
-omit [DecidableEq ι] in
-/-- For independent N(0, 1) draws, `c ⬝ᵥ ξ` has mean 0. -/
-theorem integral_dotProduct (hlaw : ∀ i, HasLaw (ξ i) (gaussianReal 0 1) P) (c : Vec ι) :
-    P[fun ω ↦ c ⬝ᵥ (ξ · ω)] = 0 := by
-  simp only [dotProduct]
-  rw [integral_finsetSum _ (fun i _ ↦ (hlaw i).hasGaussianLaw.integrable.const_mul _)]
-  have h0 : ∀ i, P[ξ i] = 0 := fun i ↦ by rw [(hlaw i).integral_eq, integral_id_gaussianReal]
-  simp [integral_const_mul, h0]
+/-- `πᵢ` and `πⱼ` are uncorrelated for `i ≠ j`. -/
+theorem covarianceBilinDual_proj_ne (hlaw : ∀ i, HasLaw (ξ i) (gaussianReal 0 1) P)
+    (hind : iIndepFun ξ P) (i j : ι) (hij : i ≠ j) :
+    covarianceBilinDual (P.map (fun ω ↦ (ξ · ω))) (proj i) (proj j) = 0 := by
+  rw [← covariance_strongDual (hasGaussianLaw_draws hlaw hind)]
+  change cov[ξ i, ξ j; P] = 0
+  exact (hind.indepFun hij).covariance_eq_zero
+    (hlaw i).hasGaussianLaw.memLp_two (hlaw j).hasGaussianLaw.memLp_two
 
-omit [DecidableEq ι] in
-/-- Any finite family of linear combinations of independent N(0, 1) draws is jointly
-Gaussian. -/
-theorem hasGaussianLaw_dotProduct (hlaw : ∀ i, HasLaw (ξ i) (gaussianReal 0 1) P)
-    (hind : iIndepFun ξ P) {κ : Type*} [Fintype κ] (c : κ → Vec ι) :
-    HasGaussianLaw (fun ω k ↦ c k ⬝ᵥ (ξ · ω)) P := by
-  have hG : HasGaussianLaw (fun ω ↦ (ξ · ω)) P :=
-    iIndepFun.hasGaussianLaw (fun i ↦ (hlaw i).hasGaussianLaw) hind
-  let L : Vec ι →L[ℝ] (κ → ℝ) := LinearMap.toContinuousLinearMap (Matrix.mulVecLin (Matrix.of c))
-  convert hG.map L using 1
-  funext ω k
-  simp [L, Matrix.mulVec]
+/-- For independent N(0, 1) draws, `L ξ` has mean 0: its mean is `L` applied to the
+mean of `ξ`, which is the zero vector. -/
+theorem integral_strongDual (hlaw : ∀ i, HasLaw (ξ i) (gaussianReal 0 1) P)
+    (hind : iIndepFun ξ P) (L : StrongDual ℝ (Vec ι)) :
+    P[fun ω ↦ L (ξ · ω)] = 0 := by
+  have hG := hasGaussianLaw_draws hlaw hind
+  rw [L.integral_comp_comm hG.integrable]
+  convert L.map_zero
+  funext i
+  rw [eval_integral (fun i ↦ (hlaw i).hasGaussianLaw.integrable),
+    (hlaw i).integral_eq, integral_id_gaussianReal]
+  rfl
 
 /-- **Layer 4.** Suppose the plan's times are increasing and start after 0, its nodes
 use distinct QMC dimensions, and the draws `ξᵢ` are independent N(0, 1). Then the
@@ -376,29 +334,39 @@ theorem Plan.increments_law (plan : Plan ℝ ι)
       ∀ k : Fin plan.times.length,
         HasLaw (fun ω ↦ (plan.increments (stdNoise (ξ · ω))).getD k 0)
           (gaussianReal 0 ((diffs 0 plan.times).getD k 0).toNNReal) P := by
-  obtain ⟨h1, h2⟩ := plan.coeffs_spec hs hd
-  have hlen := plan.coeffs_length hs hd
-  -- The coefficient vector of the `k`-th increment.
-  let c : Fin plan.times.length → Vec ι := fun k ↦ plan.coeffs[k]
+  have hG := hasGaussianLaw_draws hlaw hind
+  -- The covariance form on ⓑ, and the algebra applied to it.
+  let B := covarianceBilinDual (P.map (fun ω ↦ (ξ · ω)))
+  obtain ⟨h1, h2⟩ := plan.increments_spec B.toBilinForm (covarianceBilinDual_comm (μ := _))
+    proj (covarianceBilinDual_proj_self hlaw hind) (covarianceBilinDual_proj_ne hlaw hind)
+    hs hd
+  change plan.coeffs.map _ = _ at h1
+  change plan.coeffs.Pairwise _ at h2
+  have hlen : plan.coeffs.length = plan.times.length := by
+    simpa [diffs_length] using congrArg List.length h1
+  -- The functional of the `k`-th increment.
+  let c : Fin plan.times.length → StrongDual ℝ (Vec ι) := fun k ↦ plan.coeffs[k]
   have hX : ∀ (k : Fin plan.times.length) ω,
-      (plan.increments (stdNoise (ξ · ω))).getD k 0 = c k ⬝ᵥ (ξ · ω) := by
+      (plan.increments (stdNoise (ξ · ω))).getD k 0 = c k (ξ · ω) := by
     intro k ω
     rw [Plan.increments_stdNoise, List.getD_eq_getElem _ _ (by simp [hlen])]
     simp [c]
-  have horth : ∀ j k : Fin plan.times.length, j ≠ k → c j ⬝ᵥ c k = 0 := by
+  have horth : ∀ j k : Fin plan.times.length, j ≠ k → B (c j) (c k) = 0 := by
     intro j k hjk
     rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hjk) with h | h
     · exact List.pairwise_iff_getElem.1 h2 j k _ _ h
-    · rw [dotProduct_comm]; exact List.pairwise_iff_getElem.1 h2 k j _ _ h
-  have hvar : ∀ k : Fin plan.times.length, c k ⬝ᵥ c k = (diffs 0 plan.times).getD k 0 := by
+    · rw [covarianceBilinDual_comm]; exact List.pairwise_iff_getElem.1 h2 k j _ _ h
+  have hvar : ∀ k : Fin plan.times.length, B (c k) (c k) = (diffs 0 plan.times).getD k 0 := by
     intro k
     rw [← h1, List.getD_eq_getElem _ _ (by simp [hlen])]
     simp [c]
   simp only [hX]
-  have hG := hasGaussianLaw_dotProduct hlaw hind c
-  refine ⟨hG.iIndepFun_of_covariance_eq_zero fun j k hjk ↦ ?_, fun k ↦ ⟨by fun_prop, ?_⟩⟩
-  · rw [covariance_dotProduct hlaw hind, horth j k hjk]
-  · rw [(hG.eval k).map_eq_gaussianReal, integral_dotProduct hlaw,
-      ← covariance_self (by fun_prop), covariance_dotProduct hlaw hind, hvar]
+  -- The increments together are a continuous linear image of `ξ`, so jointly Gaussian.
+  have hGc : HasGaussianLaw (fun ω k ↦ c k (ξ · ω)) P :=
+    hG.map (ContinuousLinearMap.pi c)
+  refine ⟨hGc.iIndepFun_of_covariance_eq_zero fun j k hjk ↦ ?_, fun k ↦ ⟨by fun_prop, ?_⟩⟩
+  · rw [covariance_strongDual hG, horth j k hjk]
+  · rw [(hGc.eval k).map_eq_gaussianReal, integral_strongDual hlaw hind,
+      ← covariance_self (by fun_prop), covariance_strongDual hG, hvar]
 
 end BrownianBridge

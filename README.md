@@ -69,7 +69,7 @@ Layers 1–3 are enough.
 | 1. Bounded exhaustive testing | The algorithm is correct for every tree shape up to n nodes. | A script with exact arithmetic, or CBMC | **Done** for all 6,918 shapes with up to 10 nodes (`scratch/check_shapes.py`). It checks the path, the covariance and the slot usage. It is quick to write, a fast sanity check before any proof, and later catches regressions. |
 | 2. Pathwise | For every tree, the emitted increments are the differences of the standard bridge path. | Lean 4 + Mathlib | **Done** (`Pathwise.lean`). |
 | 3. Algorithm | The slot-array implementation (the notes' first formulation) agrees with the specification, and its stack stays within its bound. | Lean model (done); Why3 or Frama-C/WP for real C code | **Done for a Lean model** (`Machine*.lean`). The C++/SIMD code itself is not verified. |
-| 4. Distribution | With sorted times and independent N(0,1) draws, the increments are independent N(0, Δt). | Lean 4 + Mathlib (probability) | **Done** (`Distribution.lean`). Each increment is a fixed linear combination of the draws. The proof shows the coefficient vectors are orthogonal, with squared lengths Δt, then uses Mathlib's theorem that uncorrelated jointly Gaussian variables are independent. |
+| 4. Distribution | With sorted times and independent N(0,1) draws, the increments are independent N(0, Δt). | Lean 4 + Mathlib (probability) | **Done** (`Distribution.lean`). Each increment is a fixed linear functional of the vector of draws. The proof shows these functionals are orthogonal for the covariance form of the draws' law, with variances Δt, then uses Mathlib's theorem that uncorrelated jointly Gaussian variables are independent. |
 | 5. Floating point | A bound on the drift between the sum of the increments and `W(T)`. | Gappa, or a written bound | Not done. Each `Z(p) ← Z(p) − Z(n)` adds a rounding error, roughly depth × machine epsilon in total. |
 | 6. Each plan at run time | The schedule built for a particular set of dates is correct. | A small trusted checker (translation validation) | A point for discussion only, not planned. The tree is built at run time from input data, such as a trade's dates, so a checker would have to run in production on every new plan. The idea: compile the plan into a flat list of operations (read slot, write slot, coefficient, σ, emit), and certify each list with a checker of a few hundred lines. Only the checker would need trusting, not the planner. |
 
@@ -82,8 +82,9 @@ Layers 1–3 are enough.
   all it needs.
   - `V = K` is a single path.
   - `V = Fin 8 → K` is a SIMD batch of 8 paths. Every operation acts lane by lane.
-  - In Layer 4, `V` is the space of coefficient vectors of the draws, so running
-    the algorithm computes each increment as a linear combination of the draws.
+  - In Layer 4, `V` is the dual space of ℝ^ι, the linear functionals on the vector
+    of draws, so running the algorithm computes each increment as a functional of
+    the draws. (Branch `proof-dual`; `master` uses coefficient vectors in ℝ^ι.)
 
   The proofs are over ℝ in effect, but Lean cannot run code on ℝ, so
   `Examples.lean` runs all three constructions on ℚ and checks they agree, both
